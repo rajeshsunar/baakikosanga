@@ -1,0 +1,75 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { BookOpen, House, Mic, Package, ReceiptText, type LucideIcon } from "lucide-react";
+import { labels, type Label } from "@/i18n/labels";
+
+interface NavItem {
+  href: string;
+  icon: LucideIcon;
+  label: Label;
+}
+
+const left: NavItem[] = [
+  { href: "/dashboard", icon: House, label: labels.navHome },
+  { href: "/inventory", icon: Package, label: labels.navStock },
+];
+const right: NavItem[] = [
+  { href: "/bookkeeping", icon: BookOpen, label: labels.navHisab },
+  { href: "/bills", icon: ReceiptText, label: labels.navBills },
+];
+
+function NavLink({ item, active }: { item: NavItem; active: boolean }) {
+  const Icon = item.icon;
+  return (
+    <Link
+      href={item.href}
+      aria-current={active ? "page" : undefined}
+      className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-control text-caption ${
+        active ? "text-terracotta-700" : "text-ink-muted"
+      }`}
+    >
+      <Icon aria-hidden className="size-6" strokeWidth={active ? 2.5 : 2} />
+      <span lang="ne" className={active ? "font-medium" : undefined}>
+        {item.label.ne}
+      </span>
+    </Link>
+  );
+}
+
+/** Mobile bottom navigation: 4 labelled tabs plus a raised assistant button. */
+export function BottomNav() {
+  const pathname = usePathname();
+  const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+
+  return (
+    <nav
+      aria-label="Main"
+      className="fixed inset-x-0 bottom-0 z-20 border-t border-sage-300/40 bg-surface pb-[env(safe-area-inset-bottom)]"
+    >
+      <div className="mx-auto flex max-w-lg items-end px-2">
+        {left.map((item) => (
+          <NavLink key={item.href} item={item} active={isActive(item.href)} />
+        ))}
+
+        <Link
+          href="/assistant"
+          aria-current={isActive("/assistant") ? "page" : undefined}
+          className="-mt-6 flex flex-1 flex-col items-center gap-0.5 text-caption text-ink-muted"
+        >
+          <span className="flex size-16 items-center justify-center rounded-full bg-terracotta-700 text-white shadow-md">
+            <Mic aria-hidden className="size-7" />
+          </span>
+          <span lang="ne" className="pb-1">
+            {labels.navAssistant.ne}
+          </span>
+        </Link>
+
+        {right.map((item) => (
+          <NavLink key={item.href} item={item} active={isActive(item.href)} />
+        ))}
+      </div>
+    </nav>
+  );
+}

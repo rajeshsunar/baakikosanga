@@ -1,0 +1,48 @@
+"""Translate database errors into HTTP errors.
+
+Our SQL functions (migrations 0002, 0003) raise stable, machine-readable
+messages (e.g. `already_member`); unique indexes and foreign keys are
+recognised by name. Anything unrecognised is re-raised unchanged and becomes
+a 500 — never silently swallowed.
+"""
+
+from fastapi import HTTPException, status
+from sqlalchemy.exc import DBAPIError
+
+# Matched against the database error text, in this order.
+_KNOWN = {
+    "not_authenticated": (status.HTTP_401_UNAUTHORIZED, "Not signed in"),
+    "forbidden": (status.HTTP_403_FORBIDDEN, "Only the business owner can do this"),
+    "user_not_found": (status.HTTP_404_NOT_FOUND, "No account with that email has signed up yet"),
+    "already_member": (status.HTTP_409_CONFLICT, "This account already belongs to a business"),
+    "cannot_change_owner": (status.HTTP_409_CONFLICT, "The owner's membership cannot be changed"),
+    "product_not_found": (status.HTTP_404_NOT_FOUND, "Product not found"),
+    "product_inactive": (status.HTTP_409_CONFLICT, "This product is deactivated; reactivate it first"),
+    "stock_not_tracked": (status.HTTP_409_CONFLICT, "Stock is not tracked for this product"),
+    "invalid_movement": (status.HTTP_422_UNPROCESSABLE_CONTENT, "That stock change isn't valid"),
+    "ledger_append_only": (status.HTTP_409_CONFLICT, "Stock history can't be changed; record a correction instead"),
+}
+
+# Constraint / index name → (status, code, message).
+_CONSTRAINTS = {
+    "products_active_name_idx": (
+        status.HTTP_409_CONFLICT, "duplicate_name", "An active product with this name already exists",
+    ),
+    "product_categories_name_idx": (
+        status.HTTP_409_CONFLICT, "duplicate_name", "A category with this name already exists",
+    ),
+    "products_business_id_category_id_fkey": (
+        status.HTTP_422_UNPROCESSABLE_CONTENT, "category_not_found", "Category not found",
+    ),
+}
+
+
+def http_error_from_db(exc: DBAPIError) -> HTTPException | None:
+    message = str(exc.orig)
+    for name, (http_status, code, detail) in _CONSTRAINTS.items():
+        if name in message:
+            return HTTPException(http_status, detail={"code": code, "message": detail})
+    for code, (http_status, detail) in _KNOWN.items():
+        if code in message:
+            return HTTPException(http_status, detail={"code": code, "message": detail})
+    return None

@@ -1,0 +1,179 @@
+# 05 — Open Questions & Missing Requirements
+
+The brief (§14) asks to **identify missing requirements instead of making assumptions.** These are the gaps found while reading the brief and the logo file.
+
+Each one has a **recommended default**, so work isn't blocked — but none of these defaults will be built until you confirm or change them. They're grouped by the phase they block.
+
+---
+
+## Already decided (recorded for reference)
+
+| # | Question | Decision |
+|---|---|---|
+| D1 | Devanagari font: Hind (brief) or Mukta (logo)? | **Hind everywhere**; logo rebuilt in Hind 700 |
+| D2 | Canonical brand name | **बाँकीकोसँग** · tagline **हर-हिसाब को साथी** · Latin **Baaki Ko Sanga** |
+| D3 | Colour source (brief's reference image does not exist) | **Derived from the logo file's markup** |
+| D4 | First deliverable | Architecture docs only; wait for approval before Phase 1 |
+| D5 | Q1 — backend as a Docker deploy | **Yes** — `backend/Dockerfile` |
+| D6 | Q2 — digits for amounts | **Western digits**, lakh/crore grouping, रु prefix — `frontend/src/lib/money.ts` |
+| D7 | Q3 — sign-in | **Email + password and Google** (Supabase Auth) |
+| D8 | Q4 — roles | **Owner + Staff**, as proposed below |
+| D9 | Q5 — businesses per user | **One** in the MVP — enforced in `create_business()` / `add_staff_member()`; the schema supports many |
+| D10 | Q6 — units | **Default taken:** fixed list `pcs kg g ltr ml packet box plate service`, no conversion — CHECK in migration 0003; easy to extend |
+| D11 | Q7 — stock below zero | **Default taken:** allowed; the stock sheet shows "Stock will go to −2" before confirming |
+| D12 | Staff and cost prices *(Phase 3 detail of Q4)* | Staff see stock and selling prices; **purchase prices and stock value are hidden** from staff (they reveal margins) |
+
+---
+
+## Blocks Phase 1 — Foundation
+
+### Q1. Backend as a Docker deploy? — ✅ decided (D5)
+WeasyPrint (for Nepali PDFs) needs system libraries, so the backend is easiest to ship as a Dockerfile on Render.
+**Default:** Yes, Dockerfile from day one.
+
+### Q2. Western or Devanagari digits for amounts? — ✅ decided (D6)
+`रु 1,250.00` or `रु १,२५०.००`? Inter's tabular numerals only cover Western digits; Devanagari digits would come from Hind and are not tabular.
+**Default:** Western digits everywhere for amounts (common on Nepali receipts and in apps like eSewa/Khalti), with Nepali-language labels around them.
+
+---
+
+## Blocks Phase 2 — Auth & business profile
+
+### Q3. How do users sign in? — ✅ decided (D7)
+Phone + SMS OTP is the most natural for this audience, but Supabase's built-in SMS providers (e.g. Twilio) are costly for Nepal delivery, and local SMS gateways aren't built in.
+**Default:** Email + password (or Google sign-in) for the MVP; phone OTP evaluated as a follow-up.
+
+### Q4. Roles — owner vs staff — ✅ decided (D8)
+§9 includes `business_members`, but no section says what different members may do.
+**Default:** two roles.
+- **Owner:** everything.
+- **Staff:** record sales and expenses, view stock. Cannot void, edit prices, delete or deactivate products, cancel bills, or see profit.
+
+### Q5. Can one user have several businesses? — ✅ decided (D9)
+The schema already allows it.
+**Default:** Allowed in data, but the MVP UI shows one business; a switcher comes later if needed.
+
+---
+
+## Blocks Phase 3 — Inventory
+
+### Q6. Units of measure — ✅ default taken (D10)
+Not specified, but kirana stock is mixed (pieces, kg, litres, packets).
+**Default:** fixed list — `pcs`, `kg`, `g`, `ltr`, `ml`, `packet`, `box`, `plate`, `service` — chosen per product. No unit conversion (buying in boxes, selling in pieces) in the MVP.
+
+### Q7. Selling below zero stock? — ✅ default taken (D11)
+Shops often sell before they've entered the purchase.
+**Default:** Allowed, with a warning ("Stock will go to −2"). Blocking the sale would push people back to the notebook.
+
+---
+
+## Blocks Phase 4 — Bookkeeping
+
+### Q8. What does "basic profit" mean?
+Two reasonable definitions give very different numbers on a day you restock:
+- **Cash view:** money in − money out. Simple, but buying a month of stock shows a big "loss" that day.
+- **Trading view:** sales − cost of the goods sold − expenses. More accurate, but depends on purchase prices being entered.
+
+**Default:** show the cash view labelled **"Money in / Money out"** and avoid the word "profit" until you choose.
+
+### Q9. Keep `expenses` as its own table?
+`01-database-schema.md` recommends folding it into `transactions` (`type = 'expense'`) for a single money ledger.
+**Default:** fold it in.
+
+### Q10. Payment methods
+**Default:** labels only — Cash, QR / wallet (eSewa, Khalti, Fonepay), Bank, Other. **No payment-gateway integration** (out of scope). (- Dynamic QR generation for each bill, Merchant/payment provider integration, Automatic amount prefill, Payment status verification, Automatic bill status update after verified payment.)
+
+### Q11. Calendar
+Bikram Sambat (BS) is what most shopkeepers think in; Gregorian (AD) is what systems store.
+**Default:** store UTC timestamps; **display BS** dates in the Nepali UI with AD shown secondarily; English UI shows AD. Daily and monthly summaries follow BS months in the Nepali UI.
+
+### Q12. Returns and refunds
+Not mentioned anywhere.
+**Default:** MVP supports **voiding** a whole transaction (with reason). Partial returns come later.
+
+---
+
+## Blocks Phase 5 — PAN bills ⚠️ must be answered before this phase starts
+
+### Q13. Mandatory content and format of a valid PAN bill
+The brief lists fields (§4) but not the legal requirements. Please confirm, ideally with your accountant or current IRD guidance:
+- Which fields are mandatory, and in which language(s)
+- Whether the buyer's PAN is required above some amount
+- Whether "amount in words" is required (and in Nepali, English, or both)
+- Whether bills need a fiscal-year prefix and how numbering must work
+- Rules for cancelling a bill once issued
+
+**Default design** (already supports all of these): immutable bills, gapless per-fiscal-year numbering like `2082/83-000123`, seller details snapshot, cancellation with reason rather than deletion. **Not built:** VAT anything.
+
+### Q14. Printer type
+Many shops print on **58 mm or 80 mm thermal receipt printers**, not A4. The layout differs completely.
+**Default:** A4/A5 PDF initially; design for future 80mm thermal support.
+
+### Q15. Bill-level charges
+§4 says "applicable charges and totals." Which charges? Discount? Delivery? Service charge (common in restaurants)?
+**Default:** discount only. Others added on request. No tax lines.
+
+---
+
+## Blocks Phase 6–7 — Assistant
+
+### Q16. Reply script for Romanised input
+If a user types *"aaja ko sales kati bhayo"*, should the reply be Devanagari (*आजको बिक्री…*) or Romanised?
+**Default:** Devanagari, following the user's language setting.
+
+### Q17. Store voice recordings?
+Keeping some audio (with consent) would help measure and improve Nepali recognition. It's also personal data.
+**Default:** don't store audio; store transcripts and confidence only.
+
+### Q18. Can staff use the assistant's write tools?
+**Default:** staff can record sales and expenses through the assistant; product and stock changes are owner-only.
+
+### Q19. Assistant cost ceiling
+**Default:** a per-business daily message cap (e.g. 200) until real usage data exists.
+
+### Q20. STT/TTS early evaluation
+`04-roadmap-and-risks.md` recommends recording and testing Nepali speech during Phases 3–4 to retire the biggest risk early.
+**Default:** do it, as a side task, if you approve.
+
+---
+
+## Blocks Phase 8 — PWA & deployment
+
+### Q21. Offline sales
+**Default:** no offline writes in the MVP; reads cached with a "last updated" label.
+
+### Q22. Hosting budget
+Free tiers sleep or pause (cold starts, paused DB).
+**Default:** free during development; paid always-on backend and paid database before real users.
+
+### Q23. Data region
+**Default:** Supabase in Mumbai (closest region to Nepal).
+
+### Q24. Data export and backup
+Owners may want their records out (for an accountant).
+**Default:** CSV export of transactions — **flagged as a scope question**, since it's not one of the four features. Supabase's built-in backups cover disaster recovery.
+
+---
+
+## Product questions (not blocking)
+
+### Q25. Pricing / subscription model
+Not mentioned in the brief. Affects whether usage limits, plans, or billing logic are needed later.
+
+### Q26. Logo weight
+The Hind rebuild will be lighter (700 vs Mukta's 800). If it looks too weak at small icon sizes, keep the original Mukta artwork for the mark only?
+**Default:** decide after seeing the rebuild rendered in Phase 1.
+
+---
+
+## Future possibilities — explicitly out of MVP scope
+
+Recorded so they aren't lost, and so they aren't built (§4, §13):
+
+- **Customer credit / *udhaaro* tracking** — near-universal in Nepali kirana shops, and arguably what *बाँकी* ("balance / remaining") points to. The most likely first post-MVP feature.
+- VAT bills, VAT returns, IRD compliance automation — excluded by §4.
+- Offline sales with sync.
+- Payment-gateway integration.
+- Multi-branch businesses and business switcher.
+- Reports beyond daily/monthly summaries; charts.
+- Native Android/iOS apps — excluded by §5.

@@ -1,0 +1,93 @@
+@import "tailwindcss";
+
+/*
+ * Baaki Ko Sanga design tokens — source of truth: docs/02-design-system.md
+ * Brand hexes are read from the logo file; derived tokens were chosen for
+ * measured WCAG contrast. Change them there first, then here.
+ */
+@theme {
+  /* Brand (from logo) */
+  --color-terracotta-500: #a36361; /* brand / large display only — 4.39 on canvas */
+  --color-terracotta-700: #975a58; /* buttons, links, focus — 5.06 on canvas */
+  --color-sage-50: #eef1ef;
+  --color-sage-300: #9eaba2; /* decorative dividers only */
+  --color-sage-500: #55695d;
+  --color-sage-700: #455a4e;
+  --color-mint-100: #e4f0eb;
+  --color-mint-300: #b0d1c5;
+  --color-yellow-100: #fbf0dc;
+  --color-yellow-300: #eec98c;
+  --color-peach-100: #faeae5;
+  --color-peach-300: #e8b2a5;
+  --color-rose-100: #f5e6e5;
+  --color-rose-300: #d3a2a0;
+
+  /* Neutrals & states */
+  --color-canvas: #fbf8f4;
+  --color-surface: #ffffff;
+  --color-ink: #1f1e1d;
+  --color-ink-muted: #5f5b57;
+  --color-border-strong: #838c86; /* input outlines — 3.27 on canvas */
+  --color-error-600: #a8322a;
+
+  /*
+   * Inter has no Devanagari glyphs, so Latin renders in Inter and every
+   * Devanagari character falls through to Hind — per character, no markup.
+   */
+  --font-sans: var(--font-inter), var(--font-hind), system-ui, sans-serif;
+
+  /* Type scale (size / line-height) — base body is 18px for Devanagari legibility */
+  --text-display: 2rem;
+  --text-display--line-height: 2.5rem;
+  --text-title: 1.5rem;
+  --text-title--line-height: 2rem;
+  --text-heading: 1.25rem;
+  --text-heading--line-height: 1.75rem;
+  --text-body-lg: 1.125rem;
+  --text-body-lg--line-height: 1.75rem;
+  --text-body: 1rem;
+  --text-body--line-height: 1.625rem;
+  --text-caption: 0.875rem;
+  --text-caption--line-height: 1.375rem;
+
+  --radius-control: 12px;
+  --radius-card: 16px;
+  --radius-sheet: 24px;
+}
+
+@layer base {
+  html {
+    color-scheme: light; /* MVP is light-only */
+  }
+
+  body {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-body-lg);
+    line-height: var(--text-body-lg--line-height);
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-weight: 500; /* brief §7: Hind 500 / Inter 500 headings */
+  }
+
+  /* Inputs never below 16px — also stops iOS zoom-on-focus */
+  input,
+  select,
+  textarea {
+    font-size: max(1rem, 1em);
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-terracotta-700);
+    outline-offset: 2px;
+  }
+}
+
+@utility tabular {
+  font-family: var(--font-inter), system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
