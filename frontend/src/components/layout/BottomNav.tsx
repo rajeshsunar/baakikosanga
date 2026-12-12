@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BookOpen, House, Mic, Package, ReceiptText, type LucideIcon } from "lucide-react";
+import { useLanguage } from "@/i18n/language";
 import { labels, type Label } from "@/i18n/labels";
 
 interface NavItem {
@@ -21,6 +22,7 @@ const right: NavItem[] = [
 ];
 
 function NavLink({ item, active }: { item: NavItem; active: boolean }) {
+  const { t } = useLanguage();
   const Icon = item.icon;
   return (
     <Link
@@ -31,15 +33,14 @@ function NavLink({ item, active }: { item: NavItem; active: boolean }) {
       }`}
     >
       <Icon aria-hidden className="size-6" strokeWidth={active ? 2.5 : 2} />
-      <span lang="ne" className={active ? "font-medium" : undefined}>
-        {item.label.ne}
-      </span>
+      <span className={active ? "font-medium" : undefined}>{t(item.label)}</span>
     </Link>
   );
 }
 
 /** Mobile bottom navigation: 4 labelled tabs plus a raised assistant button. */
 export function BottomNav() {
+  const { t } = useLanguage();
   const pathname = usePathname();
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
 
@@ -61,9 +62,7 @@ export function BottomNav() {
           <span className="flex size-16 items-center justify-center rounded-full bg-terracotta-700 text-white shadow-md">
             <Mic aria-hidden className="size-7" />
           </span>
-          <span lang="ne" className="pb-1">
-            {labels.navAssistant.ne}
-          </span>
+          <span className="pb-1">{t(labels.navAssistant)}</span>
         </Link>
 
         {right.map((item) => (

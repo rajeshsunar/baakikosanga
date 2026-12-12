@@ -3,7 +3,13 @@
 Tables are added phase by phase, following docs/01-database-schema.md.
 """
 
+from app.models.bookkeeping import Transaction, TransactionItem
 from app.models.identity import Business, BusinessMember, User
 from app.models.inventory import Inventory, Product, ProductCategory, StockMovement
 
-__all__ = ["Business", "BusinessMember", "Inventory", "Product", "ProductCategory", "StockMovement", "User"]
+__all__ = [
+    "Business", "BusinessMember", "Inventory", "Product", "ProductCategory", "StockMovement",
+    "Transaction",
+    "TransactionItem",
+    "User",
+]

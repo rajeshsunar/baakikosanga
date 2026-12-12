@@ -1,12 +1,14 @@
 /**
- * Bilingual labels. The UI shows Nepali as the primary label with English
- * underneath, so users of either language can read every control
- * (docs/02-design-system.md §7).
+ * Labels in both languages. The UI shows ONE of them — the user's chosen
+ * language (src/i18n/language.tsx). Every label needs both.
  */
 export interface Label {
   ne: string;
   en: string;
 }
+
+/** Suffix for optional form fields. */
+export const OPTIONAL: Label = { ne: "(ऐच्छिक)", en: "(optional)" };
 
 export const labels = {
   appName: { ne: "बाँकीकोसँग", en: "Baaki Ko Sanga" },
@@ -99,6 +101,76 @@ export const labels = {
   filterInactive: { ne: "निष्क्रिय", en: "Inactive" },
   loadMore: { ne: "अझै हेर्नुहोस्", en: "Load more" },
   viewAll: { ne: "सबै हेर्नुहोस्", en: "View all" },
+
+  // Bookkeeping
+  recordPurchase: { ne: "खरिद लेख्नुहोस्", en: "Record purchase" },
+  addIncome: { ne: "अन्य आम्दानी", en: "Other income" },
+  sales: { ne: "बिक्री", en: "Sales" },
+  expenses: { ne: "खर्च", en: "Expenses" },
+  purchases: { ne: "खरिद", en: "Purchases" },
+  otherIncome: { ne: "अन्य आम्दानी", en: "Other income" },
+  profit: { ne: "नाफा", en: "Profit" },
+  costOfGoods: { ne: "बेचेको सामानको लागत", en: "Cost of goods sold" },
+  day: { ne: "दिन", en: "Day" },
+  month: { ne: "महिना", en: "Month" },
+  items: { ne: "सामानहरू", en: "Items" },
+  addItem: { ne: "सामान थप्नुहोस्", en: "Add item" },
+  otherItem: { ne: "सूचीमा नभएको सामान", en: "Item not in the list" },
+  itemName: { ne: "सामानको नाम", en: "Item name" },
+  price: { ne: "मूल्य (प्रति एकाइ)", en: "Price (per unit)" },
+  amount: { ne: "रकम", en: "Amount" },
+  total: { ne: "जम्मा", en: "Total" },
+  paymentMethod: { ne: "भुक्तानी", en: "Payment" },
+  customer: { ne: "ग्राहक", en: "Customer" },
+  supplier: { ne: "सप्लायर", en: "Supplier" },
+  paidTo: { ne: "कसलाई तिर्नुभयो", en: "Paid to" },
+  receivedFrom: { ne: "कसबाट आयो", en: "Received from" },
+  when: { ne: "कहिले", en: "When" },
+  today: { ne: "आज", en: "Today" },
+  yesterday: { ne: "हिजो", en: "Yesterday" },
+  otherDate: { ne: "अर्को मिति", en: "Other date" },
+  date: { ne: "मिति", en: "Date" },
+  checkAndSave: { ne: "जाँचेर सेभ गर्नुहोस्", en: "Review and save" },
+  change: { ne: "बदल्नुहोस्", en: "Change" },
+  voidTransaction: { ne: "रद्द गर्नुहोस्", en: "Void" },
+  voidReason: { ne: "रद्द गर्ने कारण", en: "Reason for voiding" },
+  voided: { ne: "रद्द गरिएको", en: "Voided" },
+  recordedBy: { ne: "लेख्ने", en: "Recorded by" },
+  transactions: { ne: "कारोबार", en: "Transactions" },
+  noTransactions: { ne: "कुनै कारोबार छैन", en: "No transactions" },
+  daily: { ne: "दैनिक", en: "Daily" },
+} satisfies Record<string, Label>;
+
+export const transactionTypeLabels = {
+  sale: { ne: "बिक्री", en: "Sale" },
+  purchase: { ne: "खरिद", en: "Purchase" },
+  income: { ne: "आम्दानी", en: "Income" },
+  expense: { ne: "खर्च", en: "Expense" },
+} satisfies Record<string, Label>;
+
+export const paymentLabels = {
+  cash: { ne: "नगद", en: "Cash" },
+  qr_wallet: { ne: "QR / वालेट", en: "QR / wallet" },
+  bank: { ne: "बैंक", en: "Bank" },
+  other: { ne: "अन्य", en: "Other" },
+} satisfies Record<string, Label>;
+
+export const expenseCategoryLabels = {
+  rent: { ne: "भाडा", en: "Rent" },
+  salary: { ne: "तलब", en: "Salary" },
+  transport: { ne: "ढुवानी / यातायात", en: "Transport" },
+  utilities: { ne: "बिजुली / पानी / इन्टरनेट", en: "Utilities" },
+  supplies: { ne: "पसलका सामग्री", en: "Shop supplies" },
+  repairs: { ne: "मर्मत", en: "Repairs" },
+  marketing: { ne: "प्रचार", en: "Marketing" },
+  other: { ne: "अन्य", en: "Other" },
+} satisfies Record<string, Label>;
+
+export const incomeCategoryLabels = {
+  service: { ne: "सेवा शुल्क", en: "Service fee" },
+  commission: { ne: "कमिसन", en: "Commission" },
+  interest: { ne: "ब्याज", en: "Interest" },
+  other: { ne: "अन्य", en: "Other" },
 } satisfies Record<string, Label>;
 
 export const unitLabels = {

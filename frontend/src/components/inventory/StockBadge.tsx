@@ -1,9 +1,14 @@
+"use client";
+
 import { CircleSlash, TriangleAlert } from "lucide-react";
+import { useLanguage } from "@/i18n/language";
+import { labels } from "@/i18n/labels";
 import { fromApiQuantity } from "@/lib/quantity";
 import type { Product } from "@/types/api";
 
 /** Low / out-of-stock badge: colour + icon + word, never colour alone. */
 export function StockBadge({ product }: { product: Product }) {
+  const { t } = useLanguage();
   if (!product.track_stock || !product.is_active || !product.is_low_stock) return null;
   const out = fromApiQuantity(product.quantity_on_hand) <= 0n;
   const Icon = out ? CircleSlash : TriangleAlert;
@@ -14,10 +19,7 @@ export function StockBadge({ product }: { product: Product }) {
       }`}
     >
       <Icon aria-hidden className="size-3.5" />
-      <span lang="ne">{out ? "स्टक सकियो" : "कम स्टक"}</span>
-      <span lang="en" className="sr-only">
-        {out ? "Out of stock" : "Low stock"}
-      </span>
+      <span>{t(out ? labels.outOfStock : labels.lowStock)}</span>
     </span>
   );
 }

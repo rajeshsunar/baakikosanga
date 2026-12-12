@@ -3,12 +3,13 @@
 import { useState, type FormEvent } from "react";
 import { useSession } from "@/components/auth/SessionProvider";
 import { Alert } from "@/components/ui/Alert";
-import { BilingualText } from "@/components/ui/BilingualText";
+import { LabelText } from "@/components/ui/LabelText";
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/TextField";
 import { useApi } from "@/hooks/useApi";
 import { labels } from "@/i18n/labels";
 import type { Language, User } from "@/types/api";
+import { useLanguage } from "@/i18n/language";
 
 const languages: { value: Language; label: string }[] = [
   { value: "ne", label: "नेपाली" },
@@ -16,6 +17,7 @@ const languages: { value: Language; label: string }[] = [
 ];
 
 export function ProfileSection() {
+  const { t } = useLanguage();
   const { me, reload } = useSession();
   const api = useApi();
   const [fullName, setFullName] = useState(me.user.full_name ?? "");
@@ -43,7 +45,7 @@ export function ProfileSection() {
   return (
     <section aria-labelledby="profile-heading" className="rounded-card bg-surface p-4">
       <h2 id="profile-heading" className="mb-1">
-        <BilingualText label={labels.myProfile} size="heading" />
+        <LabelText label={labels.myProfile} size="heading" />
       </h2>
       <p className="mb-4 text-caption text-ink-muted">{me.user.email}</p>
 
@@ -59,8 +61,8 @@ export function ProfileSection() {
           maxLength={120}
         />
 
-        <div role="radiogroup" aria-label={`${labels.language.ne} · ${labels.language.en}`} className="flex flex-col gap-2">
-          <BilingualText label={labels.language} />
+        <div role="radiogroup" aria-label={t(labels.language)} className="flex flex-col gap-2">
+          <LabelText label={labels.language} />
           <div className="grid grid-cols-2 gap-2">
             {languages.map(({ value, label }) => (
               <button
@@ -83,10 +85,10 @@ export function ProfileSection() {
         </div>
 
         {error && <Alert tone="error">{error}</Alert>}
-        {status === "saved" && <Alert tone="success">सेभ भयो · Saved</Alert>}
+        {status === "saved" && <Alert tone="success">{t({ ne: "सेभ भयो", en: "Saved" })}</Alert>}
 
         <Button type="submit" variant="secondary" fullWidth loading={status === "saving"}>
-          {labels.save.ne} · {labels.save.en}
+          {t(labels.save)}
         </Button>
       </form>
     </section>

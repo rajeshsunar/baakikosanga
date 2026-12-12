@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import type { Label } from "@/i18n/labels";
-import { BilingualText } from "./BilingualText";
+import { LabelText } from "./LabelText";
 
 interface QuickActionProps {
   icon: LucideIcon;
@@ -29,7 +29,7 @@ export function QuickAction({ icon: Icon, label, tone, disabled, onClick }: Quic
       className={`flex min-h-24 flex-col items-start gap-2 rounded-card p-4 text-left ${toneClass[tone]} disabled:opacity-60`}
     >
       <Icon aria-hidden className="size-7 text-terracotta-700" />
-      <BilingualText label={label} />
+      <LabelText label={label} />
     </button>
   );
 }

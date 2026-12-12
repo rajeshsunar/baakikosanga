@@ -3,15 +3,17 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { UserPlus } from "lucide-react";
 import { Alert } from "@/components/ui/Alert";
-import { BilingualText } from "@/components/ui/BilingualText";
+import { LabelText } from "@/components/ui/LabelText";
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/TextField";
 import { useApi } from "@/hooks/useApi";
 import { labels } from "@/i18n/labels";
 import type { Member } from "@/types/api";
+import { useLanguage } from "@/i18n/language";
 
 /** Owner-only: add staff by email and turn their access off/on. */
 export function StaffSection({ businessId }: { businessId: string }) {
+  const { t } = useLanguage();
   const api = useApi();
   const [members, setMembers] = useState<Member[] | null>(null);
   const [email, setEmail] = useState("");
@@ -41,7 +43,7 @@ export function StaffSection({ businessId }: { businessId: string }) {
     setNotice(null);
     try {
       const added = await api<Member>(`/businesses/${businessId}/members`, { method: "POST", body: { email: email.trim() } });
-      setNotice(`${added.full_name ?? added.email} — कर्मचारी थपियो · added as staff`);
+      setNotice(`${added.full_name ?? added.email} — ${t({ ne: "कर्मचारी थपियो", en: "added as staff" })}`);
       setEmail("");
       await load();
     } catch (caught) {
@@ -68,11 +70,13 @@ export function StaffSection({ businessId }: { businessId: string }) {
   return (
     <section aria-labelledby="staff-heading" className="flex flex-col gap-4 rounded-card bg-surface p-4">
       <h2 id="staff-heading">
-        <BilingualText label={labels.staff} size="heading" />
+        <LabelText label={labels.staff} size="heading" />
       </h2>
       <p className="text-caption text-ink-muted">
-        कर्मचारीले बिक्री र खर्च लेख्न र स्टक हेर्न सक्छन्। पहिले उहाँले आफ्नै खाता खोल्नुपर्छ। · Staff can record sales and
-        expenses and view stock. They must create their own account first.
+        {t({
+          ne: "कर्मचारीले बिक्री र खर्च लेख्न र स्टक हेर्न सक्छन्। पहिले उहाँले आफ्नै खाता खोल्नुपर्छ।",
+          en: "Staff can record sales and expenses and view stock. They must create their own account first.",
+        })}
       </p>
 
       {members === null && !error && <p className="text-body text-ink-muted">…</p>}
@@ -85,8 +89,8 @@ export function StaffSection({ businessId }: { businessId: string }) {
                   {member.full_name ?? member.email}
                 </p>
                 <p className="truncate text-caption text-ink-muted">
-                  {member.role === "owner" ? `${labels.owner.ne} · ${labels.owner.en}` : member.email}
-                  {!member.is_active && " · हटाइएको · removed"}
+                  {member.role === "owner" ? t(labels.owner) : member.email}
+                  {!member.is_active && ` · ${t({ ne: "हटाइएको", en: "removed" })}`}
                 </p>
               </div>
               {member.role === "staff" && (
@@ -96,7 +100,7 @@ export function StaffSection({ businessId }: { businessId: string }) {
                   loading={pendingUser === member.user_id}
                   onClick={() => void setActive(member, !member.is_active)}
                 >
-                  {member.is_active ? "हटाउनुहोस् · Remove" : "फर्काउनुहोस् · Restore"}
+                  {member.is_active ? t({ ne: "हटाउनुहोस्", en: "Remove" }) : t({ ne: "फर्काउनुहोस्", en: "Restore" })}
                 </Button>
               )}
             </li>
@@ -116,7 +120,7 @@ export function StaffSection({ businessId }: { businessId: string }) {
         />
         <Button type="submit" variant="secondary" fullWidth loading={adding}>
           <UserPlus aria-hidden className="size-5" />
-          {labels.addStaff.ne} · {labels.addStaff.en}
+          {t(labels.addStaff)}
         </Button>
       </form>
 

@@ -18,13 +18,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import http_error_from_db
 from app.core.security import AuthenticatedUser
-from app.models import Business, Inventory, Product, ProductCategory, StockMovement, User
+from app.models import Business, Inventory, Product, ProductCategory, StockMovement, TransactionItem, User
 from app.schemas.identity import Role
 from app.schemas.inventory import (
     CategoryCreate,
     CategoryOut,
     CategoryUpdate,
-    DashboardOut,
     MovementOut,
     ProductCreate,
     ProductDeleteOut,
@@ -275,12 +274,17 @@ async def update_product(
 async def delete_product(
     db: AsyncSession, user: AuthenticatedUser, business_id: uuid.UUID, product_id: uuid.UUID
 ) -> ProductDeleteOut:
-    """Hard-delete only a product with no history; otherwise deactivate it
-    (docs/01 §3: products with history are preserved)."""
+    """Hard-delete only a product with no history (stock movements or sale /
+    purchase lines); otherwise deactivate it (docs/01 §3)."""
     require_owner(await get_role(db, user, business_id))
     before = await _load_product(db, business_id, product_id, "owner")
     has_history = await db.scalar(
-        select(exists().where(StockMovement.business_id == business_id, StockMovement.product_id == product_id))
+        select(
+            or_(
+                exists().where(StockMovement.business_id == business_id, StockMovement.product_id == product_id),
+                exists().where(TransactionItem.business_id == business_id, TransactionItem.product_id == product_id),
+            )
+        )
     )
     if has_history:
         if before.is_active:
@@ -374,8 +378,8 @@ async def list_movements(
 # ── dashboard ───────────────────────────────────────────────────────
 
 
-async def dashboard(db: AsyncSession, user: AuthenticatedUser, business_id: uuid.UUID) -> DashboardOut:
-    role = await get_role(db, user, business_id)
+async def stock_summary(db: AsyncSession, business_id: uuid.UUID, role: Role) -> StockSummary:
+    """Stock figures for the dashboard (the caller has already checked membership)."""
     base = _product_query(business_id).where(Product.is_active).subquery()
     tracked = base.c.track_stock
     qty = base.c.quantity_on_hand
@@ -406,13 +410,11 @@ async def dashboard(db: AsyncSession, user: AuthenticatedUser, business_id: uuid
         .limit(5)
         .execution_options(populate_existing=True)
     )
-    return DashboardOut(
-        stock=StockSummary(
-            active_products=active,
-            low_stock_count=low_count,
-            out_of_stock_count=out_count,
-            stock_value=Decimal(stock_value).quantize(Decimal("0.01")) if role == "owner" else None,
-            unpriced_products=unpriced,
-            low_stock=[_product_out(row, role) for row in low_rows],
-        )
+    return StockSummary(
+        active_products=active,
+        low_stock_count=low_count,
+        out_of_stock_count=out_count,
+        stock_value=Decimal(stock_value).quantize(Decimal("0.01")) if role == "owner" else None,
+        unpriced_products=unpriced,
+        low_stock=[_product_out(row, role) for row in low_rows],
     )

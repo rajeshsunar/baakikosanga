@@ -1,6 +1,6 @@
 # 04 — Roadmap, PWA Approach, and Risks
 
-**Status:** Phases 0–3 built. Phase 3's shopkeeper usability check is still open.
+**Status:** Phases 0–4 built. Phase 3's shopkeeper usability check is still open. Phase 5 waits on the PAN bill questions (Q13–Q15).
 
 ---
 
@@ -92,6 +92,8 @@ Durations assume one developer working with step-by-step guidance. They're estim
 - Going offline shows cached reads with a "last updated" label and clearly refuses writes
 - Security checklist complete: RLS on every table, no service-role key on request paths, CORS locked to the frontend origin, rate limits on auth and assistant endpoints, secrets only in host environment settings
 - Auth emails go through a custom SMTP provider (Supabase's built-in mailer allows only a few emails per hour per project and is for development only), "Confirm email" is turned back on, and the email rate limit is raised to match expected sign-ups
+- Supabase's auto-generated REST API (PostgREST) is switched off for the `public` schema (Settings → Data API). The app never uses it, and with it on, a signed-in staff member could read columns the API hides from them (purchase prices, sale costs) directly — RLS still limits them to their own business
+- The BS calendar table is checked against the officially published calendar for the coming year (years ahead are projections)
 
 **Total:** roughly **12–15 weeks** to a production-ready MVP.
 

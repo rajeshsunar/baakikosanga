@@ -1,6 +1,6 @@
 # 01 — Database Schema
 
-**Status:** Identity & tenancy (migration 0002) and inventory (0003) are implemented; the rest is still a proposal. Per brief §9, every table's purpose and relationships are explained here **before** any DDL is written.
+**Status:** Identity & tenancy (migration 0002), inventory (0003) and bookkeeping (0004) are implemented; the rest is still a proposal. Per brief §9, every table's purpose and relationships are explained here **before** any DDL is written.
 
 ---
 
@@ -123,7 +123,16 @@ erDiagram
 **Key columns:** `quantity`, `unit_price`, `line_total`, and **snapshots** `product_name`, `unit`, `unit_cost_at_time` — so renaming a product or changing its price never rewrites history.
 **Rule:** `line_total = ROUND(quantity × unit_price, 2)` computed server-side; `transactions.total_amount = SUM(line_total)`.
 
-#### `expenses` — proposed refinement
+#### As implemented (migration 0004)
+- **One door for money.** App roles can only *read* `transactions` and `transaction_items`. `record_transaction()` writes the row, its items, any stock movements, the inventory cache and the audit entry in one transaction, computing every line total and the total itself. `void_transaction()` is the only other write.
+- **Immutable.** A trigger allows exactly one change to a transaction — posted → voided, touching only the void columns — for every role, including the database owner. Items can't be updated at all. Voiding books opposite `void_reversal` stock movements.
+- **Duplicate protection.** `idempotency_keys` is keyed by (business, user, key) and stores the request fingerprint. Same key + same request → the original transaction; same key + different request → refused. Concurrent retries wait on the key's row lock, so they still record once. Keys older than 48 hours are cleared on the next write.
+- **Purchases set the cost.** A purchase line updates the product's purchase price to what was just paid, so later sales are costed at the latest price.
+- **Roles** (Q4, D12). Staff record sales and expenses. Purchases, other income and voiding are owner-only. Staff can't see purchase transactions at all (RLS), and the API hides sale-line costs and profit from them.
+- **Days and months** are counted in Nepal time (UTC+05:45). Monthly totals use BS months (D16) from a built-in calendar table (`backend/app/core/bs_calendar.py`, BS 2063–2086), cross-checked against two published converters.
+- `transaction_items.business_id` cascades directly from `businesses`, so deleting a whole business still works when it has sales.
+
+#### `expenses` — decided: folded into `transactions` (D14)
 
 The brief (§9) lists `expenses` as its own table. I recommend **folding it into `transactions` with `type = 'expense'`** rather than keeping a second money table. Reasons:
 
@@ -239,7 +248,7 @@ If FastAPI connects to Postgres as the `postgres` superuser or with the Supabase
 | Today's sales | `SUM(total_amount)` where `type='sale'`, `status='posted'`, `occurred_at` within today in Asia/Kathmandu |
 | Money in | sales + other income |
 | Money out | purchases + expenses |
-| Basic profit | **Proposed:** money in − money out (simple cash view). See open questions — a shopkeeper buying a month's stock would otherwise see a "loss" that day; the alternative is sales − cost of goods sold |
+| Basic profit | **Decided (D13), trading view:** sales − cost of goods sold + other income − expenses. Cost of goods sold = Σ ROUND(quantity × purchase price at the time of the sale, 2). Purchases are not an expense here — they become stock. Sale lines with no purchase price are counted and shown as a warning. Owner only |
 | Low stock | `quantity_on_hand ≤ COALESCE(product.low_stock_threshold, business.default_low_stock_threshold)` and `track_stock` |
 
 Voided rows are excluded from every figure.

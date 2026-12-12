@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/TextField";
 import { businessTypeLabels, labels } from "@/i18n/labels";
 import type { Business, BusinessInput, BusinessType } from "@/types/api";
+import { useLanguage, type Translate } from "@/i18n/language";
 
 const typeIcons: Record<BusinessType, LucideIcon> = {
   kirana: Store,
@@ -38,15 +39,15 @@ function toValues(business?: Business): Values {
 }
 
 /** Same rules as the backend, checked early so users get instant feedback. */
-function validate(values: Values): Partial<Record<keyof Values, string>> {
+function validate(values: Values, t: Translate): Partial<Record<keyof Values, string>> {
   const errors: Partial<Record<keyof Values, string>> = {};
-  if (!values.name.trim()) errors.name = "नाम चाहिन्छ · Name is required";
+  if (!values.name.trim()) errors.name = t({ ne: "नाम चाहिन्छ", en: "Name is required" });
   if (values.pan_number.trim() && !/^[0-9]{9}$/.test(values.pan_number.trim())) {
-    errors.pan_number = "प्यान ९ अंकको हुन्छ · PAN must be exactly 9 digits";
+    errors.pan_number = t({ ne: "प्यान ९ अंकको हुन्छ", en: "PAN must be exactly 9 digits" });
   }
   const phoneDigits = values.phone.replace(/[\s-]/g, "");
   if (phoneDigits && !/^\+?[0-9]{7,15}$/.test(phoneDigits)) {
-    errors.phone = "७–१५ अंकको नम्बर · 7–15 digits";
+    errors.phone = t({ ne: "७–१५ अंकको नम्बर", en: "7–15 digits" });
   }
   return errors;
 }
@@ -71,6 +72,7 @@ interface BusinessFormProps {
 }
 
 export function BusinessForm({ business, readOnly = false, submitLabel, onSubmit }: BusinessFormProps) {
+  const { t } = useLanguage();
   const initial = toValues(business);
   const [values, setValues] = useState<Values>(initial);
   const [errors, setErrors] = useState<Partial<Record<keyof Values, string>>>({});
@@ -85,7 +87,7 @@ export function BusinessForm({ business, readOnly = false, submitLabel, onSubmit
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    const found = validate(values);
+    const found = validate(values, t);
     setErrors(found);
     setServerError(null);
     if (Object.keys(found).length > 0) return;
@@ -127,11 +129,8 @@ export function BusinessForm({ business, readOnly = false, submitLabel, onSubmit
           optional
         />
 
-        <div role="radiogroup" aria-label={`${labels.businessType.ne} · ${labels.businessType.en}`} className="flex flex-col gap-2">
-          <p className="flex flex-col">
-            <span lang="ne" className="text-body font-medium">{labels.businessType.ne}</span>
-            <span lang="en" className="text-caption text-ink-muted">{labels.businessType.en}</span>
-          </p>
+        <div role="radiogroup" aria-label={t(labels.businessType)} className="flex flex-col gap-2">
+          <p className="text-body font-medium">{t(labels.businessType)}</p>
           <div className="grid grid-cols-2 gap-2">
             {(Object.keys(businessTypeLabels) as BusinessType[]).map((type) => {
               const Icon = typeIcons[type];
@@ -148,10 +147,7 @@ export function BusinessForm({ business, readOnly = false, submitLabel, onSubmit
                   }`}
                 >
                   <Icon aria-hidden className={`size-6 shrink-0 ${selected ? "text-terracotta-700" : "text-sage-500"}`} />
-                  <span className="flex flex-col">
-                    <span lang="ne" className="text-body">{businessTypeLabels[type].ne}</span>
-                    <span lang="en" className="text-caption text-ink-muted">{businessTypeLabels[type].en}</span>
-                  </span>
+                  <span className="text-body">{t(businessTypeLabels[type])}</span>
                 </button>
               );
             })}
@@ -182,18 +178,18 @@ export function BusinessForm({ business, readOnly = false, submitLabel, onSubmit
           value={values.pan_number}
           onChange={(event) => set("pan_number")(event.target.value)}
           error={errors.pan_number}
-          hint="PAN बिल बनाउन चाहिन्छ — पछि थप्न सकिन्छ · Needed for PAN bills — you can add it later"
+          hint={t({ ne: "PAN बिल बनाउन चाहिन्छ — पछि थप्न सकिन्छ", en: "Needed for PAN bills — you can add it later" })}
           maxLength={9}
           optional
         />
       </fieldset>
 
       {serverError && <Alert tone="error">{serverError}</Alert>}
-      {saved && business && <Alert tone="success">सेभ भयो · Saved</Alert>}
+      {saved && business && <Alert tone="success">{t({ ne: "सेभ भयो", en: "Saved" })}</Alert>}
 
       {!readOnly && (
         <Button type="submit" fullWidth loading={saving}>
-          {submitLabel.ne} · {submitLabel.en}
+          {t(submitLabel)}
         </Button>
       )}
     </form>

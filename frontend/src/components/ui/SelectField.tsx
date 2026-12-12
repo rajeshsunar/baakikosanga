@@ -1,5 +1,8 @@
+"use client";
+
 import { useId, type SelectHTMLAttributes } from "react";
-import type { Label } from "@/i18n/labels";
+import { useLanguage } from "@/i18n/language";
+import { OPTIONAL, type Label } from "@/i18n/labels";
 
 interface SelectFieldProps extends Omit<SelectHTMLAttributes<HTMLSelectElement>, "id"> {
   label: Label;
@@ -9,17 +12,12 @@ interface SelectFieldProps extends Omit<SelectHTMLAttributes<HTMLSelectElement>,
 /** Labelled native select — the phone's own picker is the most familiar UI. */
 export function SelectField({ label, optional, className = "", children, ...props }: SelectFieldProps) {
   const id = useId();
+  const { t } = useLanguage();
   return (
     <div className={`flex flex-col gap-1.5 ${className}`}>
-      <label htmlFor={id} className="flex flex-col">
-        <span lang="ne" className="text-body font-medium">
-          {label.ne}
-          {optional && <span className="font-normal text-ink-muted"> (ऐच्छिक)</span>}
-        </span>
-        <span lang="en" className="text-caption text-ink-muted">
-          {label.en}
-          {optional && " (optional)"}
-        </span>
+      <label htmlFor={id} className="text-body font-medium">
+        {t(label)}
+        {optional && <span className="font-normal text-ink-muted"> {t(OPTIONAL)}</span>}
       </label>
       <select
         id={id}

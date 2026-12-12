@@ -46,3 +46,30 @@ export function parseMoneyInput(input: string): string | null {
   if (!MONEY_INPUT.test(value)) return null;
   return value.endsWith(".") ? value.slice(0, -1) : value;
 }
+
+// ── money previews ──────────────────────────────────────────────────
+// Money is held as BigInt paisa (1/100). Used only to show a total BEFORE
+// saving; the server computes the real one the same way.
+
+const MONEY_SCALE = 100n;
+
+/** Normalised money string ("185.5") → paisa. */
+export function toPaisa(value: string): bigint {
+  const negative = value.startsWith("-");
+  const [whole, fraction = ""] = value.replace("-", "").split(".");
+  const paisa = BigInt(whole) * MONEY_SCALE + BigInt(fraction.slice(0, 2).padEnd(2, "0"));
+  return negative ? -paisa : paisa;
+}
+
+/** Paisa → "185.50". */
+export function paisaToDecimalString(value: bigint): string {
+  const negative = value < 0n;
+  const absolute = negative ? -value : value;
+  return `${negative ? "-" : ""}${absolute / MONEY_SCALE}.${(absolute % MONEY_SCALE).toString().padStart(2, "0")}`;
+}
+
+/** ROUND(quantity × price, 2), half-up — the server's line-total rule.
+ *  quantity in thousandths, price in paisa → paisa. */
+export function lineTotalPaisa(quantityThousandths: bigint, pricePaisa: bigint): bigint {
+  return (quantityThousandths * pricePaisa + SCALE / 2n) / SCALE;
+}

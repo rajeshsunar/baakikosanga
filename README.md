@@ -19,7 +19,8 @@ Start with [`docs/00-architecture.md`](docs/00-architecture.md).
 | 1 | Project foundation | ✅ Done (Docker image build not yet verified) |
 | 2 | Authentication & business profile | ✅ Done — isolation tests pass against the dev project |
 | 3 | Dashboard & inventory | ✅ Built and tested — shopkeeper usability check still to do |
-| 4 | Bookkeeping | Next |
+| 4 | Bookkeeping | ✅ Built and tested — sales, purchases, income, expenses, voiding, daily / BS-monthly summaries |
+| 5 | PAN bills | Next — needs the bill-format answers (Q13–Q15) first |
 
 ## Prerequisites
 
@@ -81,9 +82,9 @@ Use a **development** project for local work; create a separate one for producti
 6. **Google sign-in** — in [Google Cloud Console](https://console.cloud.google.com/apis/credentials): create an OAuth client ID (type *Web application*), and add the callback URL that Supabase shows under Authentication → Providers → Google as an authorized redirect URI. Paste the client ID and secret into that Supabase page and enable Google.
 7. Restart both servers. `/health` should report `"database":"ok"`, and http://localhost:3000 should send you to the login page.
 
-### 4. Integration tests (Phase 2 & 3 exit checks)
+### 4. Integration tests (Phase 2–4 exit checks)
 
-These tests create throw-away accounts in your **development** project, then delete them. They prove that one business can't read or change another's data (through the API *and* directly in Postgres) and that staff permissions hold. For inventory they also prove that current stock always equals the sum of the stock history, even with simultaneous changes; that a product with history can't be deleted; and that 2.5 kg stays exactly 2.5.
+These tests create throw-away accounts in your **development** project, then delete them. They prove that one business can't read or change another's data (through the API *and* directly in Postgres) and that staff permissions hold. For inventory they also prove that current stock always equals the sum of the stock history, even with simultaneous changes; that a product with history can't be deleted; and that 2.5 kg stays exactly 2.5. For bookkeeping they prove that a retried save (same `Idempotency-Key`) records once, even when sent simultaneously; that daily and monthly totals match hand-calculated figures, including a sale at 23:50 Nepal time; that voided entries leave every total; and that nobody, not even the database owner, can edit a recorded transaction.
 
 Add to `backend/.env` (test-only — never put the service-role key in the frontend or production settings):
 

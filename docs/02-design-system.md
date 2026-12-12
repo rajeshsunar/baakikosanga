@@ -158,12 +158,16 @@ Hind is loaded with both its `devanagari` and `latin` subsets through `next/font
 | Target device | 360 × 800 Android, mid-range, mobile data |
 | Theme | Light only for MVP |
 
+### One language at a time
+
+The interface shows **either Nepali or English, never both side by side** (decided after Phase 4). Signed in, the language saved in the user's profile (Settings → My profile) decides; on the login page a नेपाली / English switch is stored on the phone, and a new account keeps that choice. Default: Nepali. Every label still exists in both languages (`src/i18n/labels.ts`); components render one through `useLanguage()` (`src/i18n/language.tsx`). Not translated: the logo and tagline (brand), the रु sign, and data people type (product names show the Nepali name in Nepali mode when one exists).
+
 ### Component inventory (for §8)
 
 | Component | Notes |
 |---|---|
 | **Bottom navigation** | 4 labelled tabs — Home · Stock · Hisab · Bills — plus a raised centre **mic/assistant** button. Assistant is one tap from everywhere (§8) |
-| **Quick-action grid** | 2 × 2 large tiles: *Record sale*, *Add expense*, *Add stock*, *New bill*. Icon + Nepali label + English sub-label |
+| **Quick-action grid** | 2 × 2 large tiles: *Record sale*, *Add expense*, *Add stock*, *New bill*. Icon + label in the user's language |
 | **Stat card** | One figure, one label, optional delta. Big tabular number |
 | **Transaction row** | Type icon · description · time · amount (right-aligned, tabular). Voided rows struck through and labelled |
 | **Product row** | Name · unit · on-hand quantity · low-stock badge |

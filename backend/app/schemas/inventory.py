@@ -219,7 +219,3 @@ class StockSummary(BaseModel):
     # Products without a purchase price aren't in stock_value; say how many.
     unpriced_products: int
     low_stock: list[ProductOut]
-
-
-class DashboardOut(BaseModel):
-    stock: StockSummary

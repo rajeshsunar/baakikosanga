@@ -1,6 +1,6 @@
 """Translate database errors into HTTP errors.
 
-Our SQL functions (migrations 0002, 0003) raise stable, machine-readable
+Our SQL functions (migrations 0002–0004) raise stable, machine-readable
 messages (e.g. `already_member`); unique indexes and foreign keys are
 recognised by name. Anything unrecognised is re-raised unchanged and becomes
 a 500 — never silently swallowed.
@@ -20,7 +20,16 @@ _KNOWN = {
     "product_inactive": (status.HTTP_409_CONFLICT, "This product is deactivated; reactivate it first"),
     "stock_not_tracked": (status.HTTP_409_CONFLICT, "Stock is not tracked for this product"),
     "invalid_movement": (status.HTTP_422_UNPROCESSABLE_CONTENT, "That stock change isn't valid"),
-    "ledger_append_only": (status.HTTP_409_CONFLICT, "Stock history can't be changed; record a correction instead"),
+    "ledger_append_only": (status.HTTP_409_CONFLICT, "Records can't be changed; record a correction instead"),
+    "business_not_found": (status.HTTP_404_NOT_FOUND, "Business not found"),
+    "transaction_not_found": (status.HTTP_404_NOT_FOUND, "Transaction not found"),
+    "already_voided": (status.HTTP_409_CONFLICT, "This transaction is already voided"),
+    "price_required": (status.HTTP_422_UNPROCESSABLE_CONTENT, "This product has no price; enter one"),
+    "invalid_transaction": (status.HTTP_422_UNPROCESSABLE_CONTENT, "That transaction isn't valid"),
+    "idempotency_conflict": (
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "This Idempotency-Key was already used for a different request",
+    ),
 }
 
 # Constraint / index name → (status, code, message).

@@ -1,7 +1,5 @@
-import { BookOpen } from "lucide-react";
-import { EmptyState } from "@/components/ui/EmptyState";
-import { labels } from "@/i18n/labels";
+import { BooksView } from "./BooksView";
 
 export default function Page() {
-  return <EmptyState icon={BookOpen} title={labels.navHisab} description="Sales, purchases, income and expenses arrive in Phase 4." />;
+  return <BooksView />;
 }

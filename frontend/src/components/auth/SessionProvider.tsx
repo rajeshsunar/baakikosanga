@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
+import { setLanguage, useLanguage } from "@/i18n/language";
 import { ApiError, apiRequest } from "@/lib/api";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
@@ -40,6 +41,7 @@ export function SessionProvider({ children, requireBusiness }: SessionProviderPr
   const router = useRouter();
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { t } = useLanguage();
 
   const getToken = useCallback(async () => {
     const { data } = await getSupabaseBrowserClient().auth.getSession();
@@ -66,6 +68,9 @@ export function SessionProvider({ children, requireBusiness }: SessionProviderPr
         router.replace("/dashboard");
         return;
       }
+      // Inside the app the saved profile language decides. During onboarding the
+      // choice made on the login page stays, and is saved with the new business.
+      if (requireBusiness) setLanguage(loaded.user.preferred_language);
       setMe(loaded);
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) {
@@ -100,9 +105,11 @@ export function SessionProvider({ children, requireBusiness }: SessionProviderPr
   if (error) {
     return (
       <Notice>
-        <span role="alert">Couldn&apos;t load your account: {error}</span>
+        <span role="alert">
+          {t({ ne: "खाता खोल्न सकिएन:", en: "Couldn't load your account:" })} {error}
+        </span>
         <button type="button" onClick={() => void reload()} className="mt-4 min-h-12 rounded-control bg-terracotta-700 px-6 text-white">
-          फेरि प्रयास / Try again
+          {t({ ne: "फेरि प्रयास गर्नुहोस्", en: "Try again" })}
         </button>
       </Notice>
     );

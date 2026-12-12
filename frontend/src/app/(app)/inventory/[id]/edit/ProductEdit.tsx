@@ -6,13 +6,15 @@ import { useRouter } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { ProductForm } from "@/components/inventory/ProductForm";
 import { Alert } from "@/components/ui/Alert";
-import { BilingualText } from "@/components/ui/BilingualText";
+import { LabelText } from "@/components/ui/LabelText";
 import { useApi } from "@/hooks/useApi";
 import { useBusiness } from "@/hooks/useBusiness";
 import { labels } from "@/i18n/labels";
 import type { Product } from "@/types/api";
+import { useLanguage } from "@/i18n/language";
 
 export function ProductEdit({ id }: { id: string }) {
+  const { t } = useLanguage();
   const api = useApi();
   const router = useRouter();
   const { base, isOwner } = useBusiness();
@@ -29,13 +31,13 @@ export function ProductEdit({ id }: { id: string }) {
     <div className="flex flex-col gap-5">
       <Link href={`/inventory/${id}`} className="inline-flex min-h-12 items-center gap-1 self-start text-body text-terracotta-700">
         <ChevronLeft aria-hidden className="size-5" />
-        <span lang="ne">{labels.products.ne}</span>
+        {t(labels.products)}
       </Link>
       <h1>
-        <BilingualText label={labels.editProduct} size="heading" />
+        <LabelText label={labels.editProduct} size="heading" />
       </h1>
       {!isOwner ? (
-        <Alert tone="error">मालिकले मात्र सामान सम्पादन गर्न सक्नुहुन्छ · Only the owner can edit products</Alert>
+        <Alert tone="error">{t({ ne: "मालिकले मात्र सामान सम्पादन गर्न सक्नुहुन्छ", en: "Only the owner can edit products" })}</Alert>
       ) : error ? (
         <Alert tone="error">{error}</Alert>
       ) : product ? (

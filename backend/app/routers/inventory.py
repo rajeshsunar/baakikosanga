@@ -1,4 +1,4 @@
-"""Categories, products, stock and the dashboard — all scoped to one business.
+"""Categories, products and stock — all scoped to one business.
 
 Reads are open to every member; changes are owner-only (Q4/Q18).
 """
@@ -15,7 +15,6 @@ from app.schemas.inventory import (
     CategoryCreate,
     CategoryOut,
     CategoryUpdate,
-    DashboardOut,
     MovementOut,
     ProductCreate,
     ProductDeleteOut,
@@ -27,11 +26,6 @@ from app.schemas.inventory import (
 from app.services import inventory
 
 router = APIRouter(prefix="/businesses/{business_id}", tags=["inventory"])
-
-
-@router.get("/dashboard", response_model=DashboardOut)
-async def read_dashboard(business_id: uuid.UUID, user: CurrentUser, db: UserDB) -> DashboardOut:
-    return await inventory.dashboard(db, user, business_id)
 
 
 # ── categories ──────────────────────────────────────────────────────

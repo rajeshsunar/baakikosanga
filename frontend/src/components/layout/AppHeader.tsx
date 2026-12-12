@@ -4,8 +4,10 @@ import Link from "next/link";
 import { Settings } from "lucide-react";
 import { useSession } from "@/components/auth/SessionProvider";
 import { labels } from "@/i18n/labels";
+import { localName, useLanguage } from "@/i18n/language";
 
 export function AppHeader() {
+  const { t } = useLanguage();
   const { me } = useSession();
   const business = me.membership?.business;
 
@@ -16,7 +18,7 @@ export function AppHeader() {
           <span className="text-terracotta-500">बाँकी</span>
           <span className="text-sage-500">कोसँग</span>
         </p>
-        <p className="mt-1 truncate text-caption text-ink-muted">{business?.name_ne || business?.name}</p>
+        <p className="mt-1 truncate text-caption text-ink-muted">{business && t(localName(business))}</p>
       </div>
       <Link
         href="/settings"
@@ -24,7 +26,7 @@ export function AppHeader() {
       >
         <Settings aria-hidden className="size-6" />
         <span className="sr-only">
-          {labels.settings.ne} · {labels.settings.en}
+          {t(labels.settings)}
         </span>
       </Link>
     </header>

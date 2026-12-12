@@ -4,34 +4,35 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import type { AuthError } from "@supabase/supabase-js";
 import { Alert } from "@/components/ui/Alert";
-import { BilingualText } from "@/components/ui/BilingualText";
+import { LabelText } from "@/components/ui/LabelText";
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/TextField";
 import { labels } from "@/i18n/labels";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { useLanguage, type Translate } from "@/i18n/language";
 
 type Mode = "login" | "signup";
 
 const MIN_PASSWORD = 8;
 
-/** Friendly, bilingual versions of the Supabase errors users actually hit. */
-function describeAuthError(error: AuthError): string {
+/** Friendly versions of the Supabase errors users actually hit. */
+function describeAuthError(error: AuthError, t: Translate): string {
   switch (error.code) {
     case "invalid_credentials":
-      return "इमेल वा पासवर्ड मिलेन। · Email or password is incorrect.";
+      return t({ ne: "इमेल वा पासवर्ड मिलेन।", en: "Email or password is incorrect." });
     case "user_already_exists":
     case "email_exists":
-      return "यो इमेलको खाता पहिले नै छ — लग इन गर्नुहोस्। · An account with this email already exists — please log in.";
+      return t({ ne: "यो इमेलको खाता पहिले नै छ — लग इन गर्नुहोस्।", en: "An account with this email already exists — please log in." });
     case "email_not_confirmed":
-      return "पहिले इमेलमा आएको लिंक थिच्नुहोस्। · Please confirm your email first — check your inbox.";
+      return t({ ne: "पहिले इमेलमा आएको लिंक थिच्नुहोस्।", en: "Please confirm your email first — check your inbox." });
     case "weak_password":
-      return `पासवर्ड कम्तीमा ${MIN_PASSWORD} अक्षरको हुनुपर्छ। · Password must be at least ${MIN_PASSWORD} characters.`;
+      return t({ ne: `पासवर्ड कम्तीमा ${MIN_PASSWORD} अक्षरको हुनुपर्छ।`, en: `Password must be at least ${MIN_PASSWORD} characters.` });
     case "over_request_rate_limit":
-      return "धेरै प्रयास भयो, केही बेरपछि फेरि गर्नुहोस्। · Too many attempts — please wait a moment.";
+      return t({ ne: "धेरै प्रयास भयो, केही बेरपछि फेरि गर्नुहोस्।", en: "Too many attempts — please wait a moment." });
     case "over_email_send_rate_limit":
       // Supabase's built-in mailer allows only a few emails per hour per project.
-      return "अहिले इमेल पठाउन सकिएन, करिब एक घण्टापछि फेरि प्रयास गर्नुहोस्। · We couldn't send the confirmation email right now — please try again in about an hour.";
+      return t({ ne: "अहिले इमेल पठाउन सकिएन, करिब एक घण्टापछि फेरि प्रयास गर्नुहोस्।", en: "We couldn't send the confirmation email right now — please try again in about an hour." });
     default:
       return error.message;
   }
@@ -43,6 +44,7 @@ interface LoginFormProps {
 }
 
 export function LoginForm({ next, callbackFailed }: LoginFormProps) {
+  const { t } = useLanguage();
   const router = useRouter();
   const [mode, setMode] = useState<Mode>("login");
   const [fullName, setFullName] = useState("");
@@ -50,7 +52,7 @@ export function LoginForm({ next, callbackFailed }: LoginFormProps) {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState<"form" | "google" | null>(null);
   const [error, setError] = useState<string | null>(
-    callbackFailed ? "लग इन पूरा भएन, फेरि प्रयास गर्नुहोस्। · Sign-in didn't complete — please try again." : null,
+    callbackFailed ? t({ ne: "लग इन पूरा भएन, फेरि प्रयास गर्नुहोस्।", en: "Sign-in didn't complete — please try again." }) : null,
   );
   const [checkEmail, setCheckEmail] = useState(false);
 
@@ -73,7 +75,7 @@ export function LoginForm({ next, callbackFailed }: LoginFormProps) {
     if (mode === "login") {
       const { error: signInError } = await auth.signInWithPassword({ email, password });
       setBusy(null);
-      if (signInError) return setError(describeAuthError(signInError));
+      if (signInError) return setError(describeAuthError(signInError, t));
       router.replace(next);
       router.refresh();
       return;
@@ -85,7 +87,7 @@ export function LoginForm({ next, callbackFailed }: LoginFormProps) {
       options: { emailRedirectTo: callbackUrl("/onboarding"), data: { full_name: fullName.trim() } },
     });
     setBusy(null);
-    if (signUpError) return setError(describeAuthError(signUpError));
+    if (signUpError) return setError(describeAuthError(signUpError, t));
     if (data.session) {
       // Email confirmation is off for this project — signed in immediately.
       router.replace("/onboarding");
@@ -105,16 +107,18 @@ export function LoginForm({ next, callbackFailed }: LoginFormProps) {
     // On success the browser leaves for Google; we only get here on failure.
     if (oauthError) {
       setBusy(null);
-      setError(describeAuthError(oauthError));
+      setError(describeAuthError(oauthError, t));
     }
   }
 
   if (checkEmail) {
     return (
       <Alert tone="success">
-        <p lang="ne">{email} मा पठाइएको लिंक थिचेर खाता पक्का गर्नुहोस्।</p>
-        <p lang="en" className="mt-1 text-caption">
-          We sent a confirmation link to {email}. Open it to finish creating your account.
+        <p>
+          {t({
+            ne: `${email} मा पठाइएको लिंक थिचेर खाता पक्का गर्नुहोस्।`,
+            en: `We sent a confirmation link to ${email}. Open it to finish creating your account.`,
+          })}
         </p>
       </Alert>
     );
@@ -122,7 +126,7 @@ export function LoginForm({ next, callbackFailed }: LoginFormProps) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div role="tablist" aria-label="Log in or create account" className="grid grid-cols-2 gap-1 rounded-control bg-sage-50 p-1">
+      <div role="tablist" aria-label={`${t(labels.logIn)} / ${t(labels.signUp)}`} className="grid grid-cols-2 gap-1 rounded-control bg-sage-50 p-1">
         {(["login", "signup"] as const).map((tab) => (
           <button
             key={tab}
@@ -135,19 +139,19 @@ export function LoginForm({ next, callbackFailed }: LoginFormProps) {
             }}
             className={`min-h-12 rounded-control ${mode === tab ? "bg-surface font-medium shadow-sm" : "text-ink-muted"}`}
           >
-            <BilingualText label={tab === "login" ? labels.logIn : labels.signUp} className="items-center" />
+            <LabelText label={tab === "login" ? labels.logIn : labels.signUp} className="items-center" />
           </button>
         ))}
       </div>
 
       <Button variant="secondary" fullWidth onClick={handleGoogle} loading={busy === "google"} disabled={busy !== null}>
         <GoogleMark />
-        <BilingualText label={labels.continueWithGoogle} className="items-start" />
+        <LabelText label={labels.continueWithGoogle} className="items-start" />
       </Button>
 
       <div className="flex items-center gap-3 text-caption text-ink-muted" aria-hidden>
         <span className="h-px flex-1 bg-sage-300" />
-        वा · or
+        {t({ ne: "वा", en: "or" })}
         <span className="h-px flex-1 bg-sage-300" />
       </div>
 
@@ -176,7 +180,7 @@ export function LoginForm({ next, callbackFailed }: LoginFormProps) {
           type="password"
           autoComplete={mode === "login" ? "current-password" : "new-password"}
           minLength={mode === "signup" ? MIN_PASSWORD : undefined}
-          hint={mode === "signup" ? `कम्तीमा ${MIN_PASSWORD} अक्षर · At least ${MIN_PASSWORD} characters` : undefined}
+          hint={mode === "signup" ? t({ ne: `कम्तीमा ${MIN_PASSWORD} अक्षर`, en: `At least ${MIN_PASSWORD} characters` }) : undefined}
           value={password}
           onChange={(event) => setPassword(event.target.value)}
           required
@@ -185,7 +189,7 @@ export function LoginForm({ next, callbackFailed }: LoginFormProps) {
         {error && <Alert tone="error">{error}</Alert>}
 
         <Button type="submit" fullWidth loading={busy === "form"} disabled={busy !== null}>
-          {mode === "login" ? `${labels.logIn.ne} · ${labels.logIn.en}` : `${labels.signUp.ne} · ${labels.signUp.en}`}
+          {mode === "login" ? t(labels.logIn) : t(labels.signUp)}
         </Button>
       </form>
     </div>

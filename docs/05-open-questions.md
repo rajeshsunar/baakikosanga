@@ -22,6 +22,12 @@ Each one has a **recommended default**, so work isn't blocked — but none of th
 | D10 | Q6 — units | **Default taken:** fixed list `pcs kg g ltr ml packet box plate service`, no conversion — CHECK in migration 0003; easy to extend |
 | D11 | Q7 — stock below zero | **Default taken:** allowed; the stock sheet shows "Stock will go to −2" before confirming |
 | D12 | Staff and cost prices *(Phase 3 detail of Q4)* | Staff see stock and selling prices; **purchase prices and stock value are hidden** from staff (they reveal margins) |
+| D13 | Q8 — "basic profit" | **Trading view:** sales − cost of goods sold − expenses (owner only) |
+| D14 | Q9 — expenses table | **Default taken:** folded into `transactions` (`type = 'expense'`) |
+| D15 | Q10 — payment methods | **Default taken:** labels only — cash, QR / wallet, bank, other; no gateway |
+| D16 | Q11 — calendar | **Bikram Sambat:** BS dates shown with AD secondary; daily totals use Nepal-time days, monthly totals use BS months |
+| D17 | Q12 — returns | **Default taken:** void a whole transaction with a reason; no partial returns |
+| D18 | Interface language | **One at a time** (Nepali or English), from the profile setting; was Nepali + English together |
 
 ---
 
@@ -69,25 +75,25 @@ Shops often sell before they've entered the purchase.
 
 ## Blocks Phase 4 — Bookkeeping
 
-### Q8. What does "basic profit" mean?
+### Q8. What does "basic profit" mean? — ✅ decided (D13): trading view
 Two reasonable definitions give very different numbers on a day you restock:
 - **Cash view:** money in − money out. Simple, but buying a month of stock shows a big "loss" that day.
 - **Trading view:** sales − cost of the goods sold − expenses. More accurate, but depends on purchase prices being entered.
 
 **Default:** show the cash view labelled **"Money in / Money out"** and avoid the word "profit" until you choose.
 
-### Q9. Keep `expenses` as its own table?
+### Q9. Keep `expenses` as its own table? — ✅ decided (D14)
 `01-database-schema.md` recommends folding it into `transactions` (`type = 'expense'`) for a single money ledger.
 **Default:** fold it in.
 
-### Q10. Payment methods
+### Q10. Payment methods — ✅ decided (D15)
 **Default:** labels only — Cash, QR / wallet (eSewa, Khalti, Fonepay), Bank, Other. **No payment-gateway integration** (out of scope). (- Dynamic QR generation for each bill, Merchant/payment provider integration, Automatic amount prefill, Payment status verification, Automatic bill status update after verified payment.)
 
-### Q11. Calendar
+### Q11. Calendar — ✅ decided (D16)
 Bikram Sambat (BS) is what most shopkeepers think in; Gregorian (AD) is what systems store.
 **Default:** store UTC timestamps; **display BS** dates in the Nepali UI with AD shown secondarily; English UI shows AD. Daily and monthly summaries follow BS months in the Nepali UI.
 
-### Q12. Returns and refunds
+### Q12. Returns and refunds — ✅ decided (D17)
 Not mentioned anywhere.
 **Default:** MVP supports **voiding** a whole transaction (with reason). Partial returns come later.
 

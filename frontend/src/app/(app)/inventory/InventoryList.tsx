@@ -5,12 +5,14 @@ import Link from "next/link";
 import { Package, Plus, Search } from "lucide-react";
 import { ProductRow } from "@/components/inventory/ProductRow";
 import { Alert } from "@/components/ui/Alert";
-import { BilingualText } from "@/components/ui/BilingualText";
+import { Chip } from "@/components/ui/Chip";
+import { LabelText } from "@/components/ui/LabelText";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useApi } from "@/hooks/useApi";
 import { useBusiness } from "@/hooks/useBusiness";
 import { labels, type Label } from "@/i18n/labels";
 import type { Category, Product } from "@/types/api";
+import { localName, useLanguage } from "@/i18n/language";
 
 type Filter = "all" | "low" | "inactive";
 
@@ -20,22 +22,8 @@ const filters: { value: Filter; label: Label }[] = [
   { value: "inactive", label: labels.filterInactive },
 ];
 
-function Chip({ active, onClick, label }: { active: boolean; onClick: () => void; label: Label | string }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={`min-h-11 shrink-0 rounded-full border-2 px-4 text-body ${
-        active ? "border-terracotta-700 bg-terracotta-700 text-white" : "border-border-strong bg-surface text-ink"
-      }`}
-    >
-      {typeof label === "string" ? label : <span lang="ne">{label.ne}</span>}
-    </button>
-  );
-}
-
 export function InventoryList() {
+  const { t } = useLanguage();
   const api = useApi();
   const { base, isOwner } = useBusiness();
   const [query, setQuery] = useState("");
@@ -83,7 +71,7 @@ export function InventoryList() {
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3">
         <h1>
-          <BilingualText label={labels.products} size="heading" />
+          <LabelText label={labels.products} size="heading" />
         </h1>
         {isOwner && (
           <Link
@@ -91,21 +79,21 @@ export function InventoryList() {
             className="inline-flex min-h-12 items-center gap-2 rounded-control bg-terracotta-700 px-4 text-body font-medium text-white"
           >
             <Plus aria-hidden className="size-5" />
-            <span lang="ne">{labels.addProduct.ne}</span>
+            {t(labels.addProduct)}
           </Link>
         )}
       </div>
 
       <label className="relative block">
         <span className="sr-only">
-          {labels.searchProducts.ne} · {labels.searchProducts.en}
+          {t(labels.searchProducts)}
         </span>
         <Search aria-hidden className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-ink-muted" />
         <input
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder={`${labels.searchProducts.ne} · ${labels.searchProducts.en}`}
+          placeholder={t(labels.searchProducts)}
           className="min-h-14 w-full rounded-control border-2 border-border-strong bg-surface pr-4 pl-12 text-body-lg placeholder:text-ink-muted/70"
         />
       </label>
@@ -119,7 +107,7 @@ export function InventoryList() {
             key={category.id}
             active={categoryId === category.id}
             onClick={() => setCategoryId(categoryId === category.id ? null : category.id)}
-            label={category.name_ne || category.name}
+            label={t(localName(category))}
           />
         ))}
       </div>
@@ -135,13 +123,13 @@ export function InventoryList() {
             title={labels.addProduct}
             description={
               isOwner
-                ? "पहिलो सामान थप्नुहोस्। · Add your first product to start tracking stock."
-                : "मालिकले सामान थपेपछि यहाँ देखिन्छ। · Products appear here once the owner adds them."
+                ? t({ ne: "पहिलो सामान थप्नुहोस्।", en: "Add your first product to start tracking stock." })
+                : t({ ne: "मालिकले सामान थपेपछि यहाँ देखिन्छ।", en: "Products appear here once the owner adds them." })
             }
           />
         ) : (
           <p className="rounded-card bg-surface p-4 text-body text-ink-muted">
-            केही भेटिएन। · Nothing matches.
+            {t({ ne: "केही भेटिएन।", en: "Nothing matches." })}
           </p>
         ))}
 
