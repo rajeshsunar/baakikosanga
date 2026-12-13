@@ -111,7 +111,7 @@ The brief's stack (§6) is sound; I recommend keeping it. One-line reasons:
 | Architecture | **Modular monolith** | One deployable, clear internal modules; microservices would add ops cost with no benefit at this size (§6) |
 | Database | **Supabase Postgres** | Real relational DB with `NUMERIC`, FKs, constraints, RLS |
 | Auth | **Supabase Auth** | Phone/email sign-in, JWTs the backend can verify, `auth.uid()` usable in RLS policies |
-| File storage | **Supabase Storage** | Stores generated bill PDFs behind the same auth |
+| File storage | **Supabase Storage** | Not used yet: bill PDFs are rendered on request from the unchanging bill instead of being stored (D20). Kept for later needs such as voice recordings |
 | DB access from Python | **SQLAlchemy 2 (async) + Alembic** | Explicit SQL control, typed models, versioned migrations; `Decimal` maps natively to `NUMERIC` |
 | LLM | **Any provider with reliable tool/function calling** — OpenAI is the brief's default | Final pick after an eval on Nepali + Romanised-Nepali commands (see `03-ai-assistant.md`) |
 | Speech-to-text / text-to-speech | **To be chosen by evaluation** — Google Cloud STT/TTS is the first candidate | The brief (§6) requires testing Nepali quality, latency and cost before committing |

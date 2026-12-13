@@ -28,6 +28,10 @@ Each one has a **recommended default**, so work isn't blocked — but none of th
 | D16 | Q11 — calendar | **Bikram Sambat:** BS dates shown with AD secondary; daily totals use Nepal-time days, monthly totals use BS months |
 | D17 | Q12 — returns | **Default taken:** void a whole transaction with a reason; no partial returns |
 | D18 | Interface language | **One at a time** (Nepali or English), from the profile setting; was Nepali + English together |
+| D19 | Q13 — PAN bill rules | **Default taken:** immutable bills; gapless numbers per business per fiscal year (`2083/84-000001`); seller details copied at issue; cancel with a reason, never delete. Every bill belongs to a sale |
+| D20 | Q14 — printer | **Default taken:** A4 and A5 PDF, in Nepali or English; rendered on request (not stored). 80 mm thermal later |
+| D21 | Q15 — bill charges | **Default taken:** discount only, held on the sale so sales and profit include it. No VAT, no other charges |
+| D22 | Amount in words | Both languages, South Asian grouping (lakh, crore). Nepali number words to be checked by a native reader before customer use |
 
 ---
 
@@ -99,9 +103,9 @@ Not mentioned anywhere.
 
 ---
 
-## Blocks Phase 5 — PAN bills ⚠️ must be answered before this phase starts
+## Blocks Phase 5 — PAN bills
 
-### Q13. Mandatory content and format of a valid PAN bill
+### Q13. Mandatory content and format of a valid PAN bill — ✅ decided (D19): default
 The brief lists fields (§4) but not the legal requirements. Please confirm, ideally with your accountant or current IRD guidance:
 - Which fields are mandatory, and in which language(s)
 - Whether the buyer's PAN is required above some amount
@@ -111,11 +115,11 @@ The brief lists fields (§4) but not the legal requirements. Please confirm, ide
 
 **Default design** (already supports all of these): immutable bills, gapless per-fiscal-year numbering like `2082/83-000123`, seller details snapshot, cancellation with reason rather than deletion. **Not built:** VAT anything.
 
-### Q14. Printer type
+### Q14. Printer type — ✅ decided (D20): default
 Many shops print on **58 mm or 80 mm thermal receipt printers**, not A4. The layout differs completely.
 **Default:** A4/A5 PDF initially; design for future 80mm thermal support.
 
-### Q15. Bill-level charges
+### Q15. Bill-level charges — ✅ decided (D21): default
 §4 says "applicable charges and totals." Which charges? Discount? Delivery? Service charge (common in restaurants)?
 **Default:** discount only. Others added on request. No tax lines.
 

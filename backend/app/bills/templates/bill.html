@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<title>{{ t.title }} {{ bill.bill_number }}</title>
+<style>
+  @font-face { font-family: "Hind"; src: url("{{ font_regular }}"); font-weight: 400; }
+  @font-face { font-family: "Hind"; src: url("{{ font_semibold }}"); font-weight: 600; }
+  /* Hind draws Nepali digits (०–९) with Latin shapes; these come from Noto instead. */
+  @font-face { font-family: "NepaliDigits"; src: url("{{ font_digits }}"); }
+  @page { size: {{ page_size }}; margin: {{ "12mm" if paper == "a4" else "8mm" }}; }
+  * { box-sizing: border-box; }
+  body { font-family: "NepaliDigits", "Hind", sans-serif; font-size: {{ "10.5pt" if paper == "a4" else "9pt" }}; color: #1f2a24; line-height: 1.35; margin: 0; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  header { text-align: center; border-bottom: 1.5pt solid #1f2a24; padding-bottom: 6pt; margin-bottom: 8pt; }
+  .seller { font-size: 1.6em; font-weight: 600; line-height: 1.2; }
+  .muted { color: #55625a; }
+  .title { display: inline-block; margin-top: 5pt; padding: 1pt 10pt; border: 1pt solid #1f2a24; font-weight: 600; letter-spacing: 0.5pt; }
+  .meta { width: 100%; border-collapse: collapse; margin-bottom: 8pt; }
+  .meta td { vertical-align: top; padding: 0 0 2pt; }
+  .meta .label { color: #55625a; padding-right: 6pt; white-space: nowrap; width: 1%; }
+  table.items { width: 100%; border-collapse: collapse; }
+  table.items th { text-align: left; font-weight: 600; border-top: 1pt solid #1f2a24; border-bottom: 1pt solid #1f2a24; padding: 3pt 4pt; }
+  table.items td { padding: 3pt 4pt; border-bottom: 0.5pt solid #c9d1cb; vertical-align: top; }
+  table.items th.num { text-align: right; }
+  .sn { width: 2.2em; }
+  .totals { width: 55%; margin-left: auto; border-collapse: collapse; margin-top: 6pt; }
+  .totals td { padding: 2pt 4pt; }
+  .totals .grand td { font-weight: 600; font-size: 1.15em; border-top: 1pt solid #1f2a24; border-bottom: 1.5pt double #1f2a24; }
+  .words { margin-top: 8pt; }
+  .footer { margin-top: 28pt; display: flex; justify-content: space-between; align-items: flex-end; }
+  .sign { border-top: 0.75pt solid #1f2a24; padding-top: 2pt; min-width: 40%; text-align: center; }
+  .small { font-size: 0.85em; }
+  .cancelled { color: #b42318; border: 2pt solid #b42318; padding: 4pt 8pt; margin-bottom: 8pt; font-weight: 600; }
+  .stamp { position: fixed; top: 30%; left: 0; right: 0; text-align: center; font-size: {{ "130pt" if lang == "ne" else "80pt" }};
+           font-weight: 600; color: rgba(180, 35, 24, 0.16); transform: rotate(-24deg); }
+</style>
+</head>
+<body>
+{% if bill.status == "cancelled" %}
+  <div class="stamp">{{ t.cancelled_stamp }}</div>
+  <div class="cancelled">{{ t.cancelled }}: {{ bill.cancel_reason }}</div>
+{% endif %}
+<header>
+  <div class="seller">{{ seller_name }}</div>
+  {% if bill.seller_address %}<div>{{ bill.seller_address }}</div>{% endif %}
+  <div class="muted">
+    {{ t.pan }}: <strong>{{ bill.seller_pan }}</strong>{% if bill.seller_phone %} · {{ t.phone }}: {{ bill.seller_phone }}{% endif %}
+  </div>
+  <div class="title">{{ t.title }}</div>
+</header>
+
+<table class="meta">
+  <tr>
+    <td style="width: 55%">
+      <table>
+        <tr><td class="label">{{ t.customer }}</td><td>{{ bill.customer_name or "—" }}</td></tr>
+        {% if bill.customer_pan %}<tr><td class="label">{{ t.customer_pan }}</td><td>{{ bill.customer_pan }}</td></tr>{% endif %}
+        {% if bill.customer_address %}<tr><td class="label">{{ t.address }}</td><td>{{ bill.customer_address }}</td></tr>{% endif %}
+        {% if bill.customer_phone %}<tr><td class="label">{{ t.phone }}</td><td>{{ bill.customer_phone }}</td></tr>{% endif %}
+      </table>
+    </td>
+    <td>
+      <table style="margin-left: auto">
+        <tr><td class="label">{{ t.bill_no }}</td><td><strong>{{ bill.bill_number }}</strong></td></tr>
+        <tr><td class="label">{{ t.date }}</td><td>{{ date_bs }}</td></tr>
+        <tr><td class="label"></td><td class="muted small">{{ date_ad }}</td></tr>
+        <tr><td class="label">{{ t.payment }}</td><td>{{ payment }}</td></tr>
+      </table>
+    </td>
+  </tr>
+</table>
+
+<table class="items">
+  <thead>
+    <tr>
+      <th class="sn">{{ t.sn }}</th>
+      <th>{{ t.description }}</th>
+      <th class="num">{{ t.quantity }}</th>
+      <th class="num">{{ t.rate }}</th>
+      <th class="num">{{ t.amount }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for item in items %}
+    <tr>
+      <td>{{ item.line_no }}</td>
+      <td>{{ item.description }}</td>
+      <td class="num">{{ item.quantity }} {{ item.unit }}</td>
+      <td class="num">{{ item.unit_price }}</td>
+      <td class="num">{{ item.line_total }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<table class="totals">
+  <tr><td>{{ t.subtotal }}</td><td class="num">{{ subtotal }}</td></tr>
+  {% if has_discount %}<tr><td>{{ t.discount }}</td><td class="num">− {{ discount }}</td></tr>{% endif %}
+  <tr class="grand"><td>{{ t.total }}</td><td class="num">रु {{ total }}</td></tr>
+</table>
+
+<div class="words"><span class="muted">{{ t.in_words }}:</span> {{ words }}</div>
+
+<div class="footer">
+  <div class="small muted">{{ t.issued_by }}: {{ issued_by }}<br>{{ t.footer }}</div>
+  <div class="sign">{{ t.signature }}</div>
+</div>
+</body>
+</html>

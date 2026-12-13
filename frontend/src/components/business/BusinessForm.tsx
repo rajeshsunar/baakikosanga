@@ -69,15 +69,17 @@ interface BusinessFormProps {
   readOnly?: boolean;
   submitLabel: { ne: string; en: string };
   onSubmit: (payload: BusinessInput) => Promise<void>;
+  /** Start with "Saved" showing — for a form re-created with freshly saved data. */
+  justSaved?: boolean;
 }
 
-export function BusinessForm({ business, readOnly = false, submitLabel, onSubmit }: BusinessFormProps) {
+export function BusinessForm({ business, readOnly = false, submitLabel, onSubmit, justSaved = false }: BusinessFormProps) {
   const { t } = useLanguage();
   const initial = toValues(business);
   const [values, setValues] = useState<Values>(initial);
   const [errors, setErrors] = useState<Partial<Record<keyof Values, string>>>({});
   const [serverError, setServerError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState(justSaved);
   const [saving, setSaving] = useState(false);
 
   const set = (key: keyof Values) => (value: string) => {

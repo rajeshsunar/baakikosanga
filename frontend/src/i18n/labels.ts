@@ -139,6 +139,29 @@ export const labels = {
   transactions: { ne: "कारोबार", en: "Transactions" },
   noTransactions: { ne: "कुनै कारोबार छैन", en: "No transactions" },
   daily: { ne: "दैनिक", en: "Daily" },
+  discount: { ne: "छुट", en: "Discount" },
+  subtotal: { ne: "छुट अघिको रकम", en: "Subtotal" },
+
+  // PAN bills
+  bill: { ne: "बिल", en: "Bill" },
+  bills: { ne: "बिलहरू", en: "Bills" },
+  makeBill: { ne: "प्यान बिल बनाउनुहोस्", en: "Make a PAN bill" },
+  billNumber: { ne: "बिल नं.", en: "Bill no." },
+  customerName: { ne: "ग्राहकको नाम", en: "Customer name" },
+  customerPan: { ne: "ग्राहकको प्यान नं.", en: "Customer PAN" },
+  customerAddress: { ne: "ग्राहकको ठेगाना", en: "Customer address" },
+  customerPhone: { ne: "ग्राहकको फोन", en: "Customer phone" },
+  downloadPdf: { ne: "डाउनलोड", en: "Download" },
+  print: { ne: "प्रिन्ट", en: "Print" },
+  paperSize: { ne: "कागजको साइज", en: "Paper size" },
+  billLanguage: { ne: "बिलको भाषा", en: "Bill language" },
+  cancelBill: { ne: "बिल रद्द गर्नुहोस्", en: "Cancel bill" },
+  cancelReason: { ne: "रद्द गर्ने कारण", en: "Reason for cancelling" },
+  cancelled: { ne: "रद्द गरिएको", en: "Cancelled" },
+  viewSale: { ne: "बिक्री हेर्नुहोस्", en: "View sale" },
+  issuedBy: { ne: "बिल बनाउने", en: "Issued by" },
+  inWords: { ne: "अक्षरमा", en: "In words" },
+  noBills: { ne: "अहिलेसम्म कुनै बिल छैन", en: "No bills yet" },
 } satisfies Record<string, Label>;
 
 export const transactionTypeLabels = {

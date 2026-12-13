@@ -30,6 +30,10 @@ class Settings(BaseSettings):
     # New projects use asymmetric keys and should leave this empty.
     supabase_jwt_secret: str = ""
 
+    # Windows only: folder holding Pango's DLLs for bill PDFs (WeasyPrint),
+    # e.g. C:\msys64\ucrt64\bin. Linux/Docker finds Pango by itself.
+    weasyprint_dll_directories: str = ""
+
     # Comma-separated list of frontend origins allowed to call the API.
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:3000"]
 

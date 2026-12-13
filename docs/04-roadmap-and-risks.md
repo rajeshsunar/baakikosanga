@@ -1,6 +1,6 @@
 # 04 — Roadmap, PWA Approach, and Risks
 
-**Status:** Phases 0–4 built. Phase 3's shopkeeper usability check is still open. Phase 5 waits on the PAN bill questions (Q13–Q15).
+**Status:** Phases 0–5 built. Still open: Phase 3's shopkeeper usability check, and Phase 5's test print on the printer you actually use. Phase 6 (text assistant) is next.
 
 ---
 
@@ -94,6 +94,7 @@ Durations assume one developer working with step-by-step guidance. They're estim
 - Auth emails go through a custom SMTP provider (Supabase's built-in mailer allows only a few emails per hour per project and is for development only), "Confirm email" is turned back on, and the email rate limit is raised to match expected sign-ups
 - Supabase's auto-generated REST API (PostgREST) is switched off for the `public` schema (Settings → Data API). The app never uses it, and with it on, a signed-in staff member could read columns the API hides from them (purchase prices, sale costs) directly — RLS still limits them to their own business
 - The BS calendar table is checked against the officially published calendar for the coming year (years ahead are projections)
+- A native Nepali reader checks the bill's amount-in-words for a sample of amounts (`backend/app/core/amount_words.py`; spellings of 1–99 vary), and your accountant confirms the bill layout meets current IRD guidance
 
 **Total:** roughly **12–15 weeks** to a production-ready MVP.
 

@@ -1,6 +1,6 @@
 # 01 — Database Schema
 
-**Status:** Identity & tenancy (migration 0002), inventory (0003) and bookkeeping (0004) are implemented; the rest is still a proposal. Per brief §9, every table's purpose and relationships are explained here **before** any DDL is written.
+**Status:** Identity & tenancy (migration 0002), inventory (0003), bookkeeping (0004) and PAN bills (0005) are implemented; the rest is still a proposal. Per brief §9, every table's purpose and relationships are explained here **before** any DDL is written.
 
 ---
 
@@ -166,6 +166,17 @@ The brief explicitly permits refinement (*"You may refine the schema"*), but sin
 | File | `pdf_storage_path` (Supabase Storage) |
 
 **Scope note:** No VAT fields, no VAT computation. Per §4, PAN bill only.
+
+#### As implemented (migration 0005)
+Refinements to the design above, decided in Phase 5 (D19–D22 in `05-open-questions.md`):
+- **Every bill belongs to a sale** (`transaction_id` is NOT NULL). You bill an existing sale, or tick "make a PAN bill" while recording one — the sale and its bill are then saved in one database transaction. Bills and the books therefore always agree.
+- **Discount lives on the sale** (`transactions.discount_amount`, sales only; total = line totals − discount), so sales and profit include it. The bill copies `subtotal`, `discount_amount` and `total_amount` from the sale. That is the only bill-level charge (Q15).
+- **Numbers and dates come from the database.** `create_bill()` takes today's date in Nepal time, finds its fiscal year in `bs_fiscal_years` (Shrawan 1 to Ashadh end, generated from the app's BS calendar), and increments `bill_sequences` under a row lock in the same transaction — a failure rolls back the number too. Format: `2083/84-000001`.
+- **One valid bill per sale:** a partial unique index on `transaction_id where status = 'issued'`. A cancelled bill keeps its number; the sale can then be billed again under a new number.
+- **Immutable.** A trigger allows only issued → cancelled (cancel columns only), for every role. `bill_items` can't be updated. App roles have SELECT only; `bill_sequences` isn't readable at all.
+- **Cancel / void.** `cancel_bill()` is owner-only and needs a reason. `void_transaction()` now also cancels the sale's bill ("Sale voided: …").
+- **Staff** can issue and view bills (they record sales); only the owner cancels.
+- **Not stored:** `amount_in_words` is derived from the total when shown, in Nepali or English; `pdf_storage_path` is dropped — PDFs are rendered on request from the unchanging bill (D20), so no Storage bucket is needed.
 
 #### `bill_items`
 **Purpose:** Lines on a bill.

@@ -1,6 +1,6 @@
 """Request/response schemas for sales, purchases, income and expenses.
 
-Mirrors migration 0004. Money stays Decimal end to end and serialises as a
+Mirrors migrations 0004–0005. Money stays Decimal end to end and serialises as a
 string — never a float. The client never sends totals: line totals and the
 transaction total are computed by the database.
 """
@@ -12,7 +12,7 @@ from typing import Annotated, Literal
 from pydantic import AwareDatetime, BaseModel, Field, StringConstraints, field_validator, model_validator
 
 from app.core import bs_calendar
-from app.schemas.identity import _Input
+from app.schemas.identity import Address, PanNumber, Phone, _Input
 from app.schemas.inventory import CreatedVia, DecimalStr, Money, Note, PositiveQuantity, ProductName, Unit
 
 TransactionType = Literal["sale", "purchase", "income", "expense"]
@@ -52,6 +52,16 @@ class ItemIn(_Input):
         return self
 
 
+class BillCustomerIn(_Input):
+    """Buyer details for a PAN bill — all optional. Without a name, the
+    sale's customer (party_name) is used."""
+
+    customer_name: PartyName | None = None
+    customer_pan: PanNumber | None = None
+    customer_address: Address | None = None
+    customer_phone: Phone | None = None
+
+
 class TransactionCreate(_Input):
     type: TransactionType
     # sale / purchase
@@ -64,6 +74,10 @@ class TransactionCreate(_Input):
     note: Note | None = None
     # Defaults to now. Back-dating is allowed ("yesterday's sales").
     occurred_at: AwareDatetime | None = None
+    # Sale only (Q15): taken off the line totals; never more than they add up to.
+    discount: Money | None = None
+    # Sale only: also issue a PAN bill for it, in the same step.
+    bill: BillCustomerIn | None = None
 
     @field_validator("occurred_at")
     @classmethod
@@ -84,11 +98,15 @@ class TransactionCreate(_Input):
                 raise ValueError(f"A {self.type} needs at least one item")
             if self.amount is not None or self.category is not None:
                 raise ValueError(f"A {self.type} takes items, not amount or category")
+            if self.type != "sale" and (self.discount or self.bill is not None):
+                raise ValueError("Only a sale can have a discount or a bill")
         else:
             if self.items:
                 raise ValueError(f"An {self.type} takes amount and category, not items")
             if self.amount is None:
                 raise ValueError(f"An {self.type} needs an amount")
+            if self.discount or self.bill is not None:
+                raise ValueError("Only a sale can have a discount or a bill")
             allowed = EXPENSE_CATEGORIES if self.type == "expense" else INCOME_CATEGORIES
             self.category = self.category or "other"
             if self.category not in allowed:
@@ -118,7 +136,9 @@ class TransactionOut(BaseModel):
     occurred_at: datetime
     # The BS date it happened on, Nepal time — "2083-08-27".
     occurred_bs: str
+    # Sales: total = line totals − discount.
     total_amount: DecimalStr
+    discount_amount: DecimalStr
     category: str | None
     payment_method: PaymentMethod
     party_name: str | None
@@ -133,6 +153,9 @@ class TransactionOut(BaseModel):
     # "Coke × 5, Fanta × 2" for sales/purchases; null for income/expense.
     description: str | None
     item_count: int
+    # The sale's valid (not cancelled) PAN bill, if any.
+    bill_id: uuid.UUID | None = None
+    bill_number: str | None = None
 
 
 class TransactionDetailOut(TransactionOut):

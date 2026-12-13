@@ -26,7 +26,7 @@ from sqlalchemy.orm import aliased
 from app.core import bs_calendar
 from app.core.errors import http_error_from_db
 from app.core.security import AuthenticatedUser
-from app.models import Transaction, TransactionItem, User
+from app.models import Bill, Transaction, TransactionItem, User
 from app.schemas.bookkeeping import (
     DaySummary,
     MoneyDashboard,
@@ -124,7 +124,7 @@ async def create_transaction(
         transaction_id = await db.scalar(
             text(
                 "select public.record_transaction(:business_id, :type, cast(:items as jsonb), :amount, :category,"
-                " :payment_method, :party_name, :note, :occurred_at, :via, :key, :hash)"
+                " :payment_method, :party_name, :note, :occurred_at, :via, :key, :hash, :discount)"
             ),
             {
                 "business_id": business_id,
@@ -139,8 +139,15 @@ async def create_transaction(
                 "via": via,
                 "key": idempotency_key,
                 "hash": request_hash(data),
+                "discount": data.discount or ZERO,
             },
         )
+        if data.bill is not None:
+            # Same database transaction: the sale and its bill are saved together
+            # or not at all. A retried request finds the bill already issued.
+            from app.services.bills import issue_bill  # bills imports this module
+
+            await issue_bill(db, transaction_id, data.bill, via, reuse_existing=True)
     except DBAPIError as exc:
         _raise_mapped(exc)
     return await _load_detail(db, business_id, transaction_id, role)
@@ -180,9 +187,16 @@ def _transaction_query(business_id: uuid.UUID) -> Any:
             Transaction,
             func.coalesce(_Creator.full_name, _Creator.email).label("created_by_name"),
             func.coalesce(_Voider.full_name, _Voider.email).label("voided_by_name"),
+            Bill.id.label("bill_id"),
+            Bill.bill_number.label("bill_number"),
         )
         .outerjoin(_Creator, _Creator.id == Transaction.created_by)
         .outerjoin(_Voider, _Voider.id == Transaction.voided_by)
+        # At most one issued bill per sale (unique index in migration 0005).
+        .outerjoin(
+            Bill,
+            and_(Bill.business_id == Transaction.business_id, Bill.transaction_id == Transaction.id, Bill.status == "issued"),
+        )
         .where(Transaction.business_id == business_id)
     )
 
@@ -220,6 +234,7 @@ def _transaction_out(row: Any, items: list[TransactionItem]) -> dict[str, Any]:
         "occurred_at": tx.occurred_at,
         "occurred_bs": _bs(tx.occurred_at.astimezone(bs_calendar.NEPAL_TZ).date()),
         "total_amount": tx.total_amount,
+        "discount_amount": tx.discount_amount,
         "category": tx.category,
         "payment_method": tx.payment_method,
         "party_name": tx.party_name,
@@ -233,6 +248,8 @@ def _transaction_out(row: Any, items: list[TransactionItem]) -> dict[str, Any]:
         "created_at": tx.created_at,
         "description": _describe(items),
         "item_count": len(items),
+        "bill_id": row.bill_id,
+        "bill_number": row.bill_number,
     }
 
 

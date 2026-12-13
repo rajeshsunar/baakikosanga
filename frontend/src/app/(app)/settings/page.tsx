@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { LogOut } from "lucide-react";
 import { useSession } from "@/components/auth/SessionProvider";
 import { BusinessForm } from "@/components/business/BusinessForm";
@@ -17,10 +18,14 @@ export default function SettingsPage() {
   const { me, reload, signOut } = useSession();
   const api = useApi();
   const membership = me.membership!; // guaranteed by <SessionProvider requireBusiness>
+  const [businessSaved, setBusinessSaved] = useState(false);
   const isOwner = membership.role === "owner";
 
   async function saveBusiness(payload: BusinessInput) {
     await api<Business>(`/businesses/${membership.business.id}`, { method: "PATCH", body: payload });
+    // The reload re-creates the form (keyed by updated_at) with the saved data;
+    // tell the new form to keep showing "Saved".
+    setBusinessSaved(true);
     await reload();
   }
 
@@ -46,6 +51,7 @@ export default function SettingsPage() {
           readOnly={!isOwner}
           submitLabel={labels.save}
           onSubmit={saveBusiness}
+          justSaved={businessSaved}
         />
       </section>
 

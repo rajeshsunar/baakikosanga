@@ -1,6 +1,6 @@
 """Translate database errors into HTTP errors.
 
-Our SQL functions (migrations 0002–0004) raise stable, machine-readable
+Our SQL functions (migrations 0002–0005) raise stable, machine-readable
 messages (e.g. `already_member`); unique indexes and foreign keys are
 recognised by name. Anything unrecognised is re-raised unchanged and becomes
 a 500 — never silently swallowed.
@@ -26,6 +26,16 @@ _KNOWN = {
     "already_voided": (status.HTTP_409_CONFLICT, "This transaction is already voided"),
     "price_required": (status.HTTP_422_UNPROCESSABLE_CONTENT, "This product has no price; enter one"),
     "invalid_transaction": (status.HTTP_422_UNPROCESSABLE_CONTENT, "That transaction isn't valid"),
+    "bill_not_found": (status.HTTP_404_NOT_FOUND, "Bill not found"),
+    "already_billed": (status.HTTP_409_CONFLICT, "This sale already has a bill"),
+    "already_cancelled": (status.HTTP_409_CONFLICT, "This bill is already cancelled"),
+    "transaction_voided": (status.HTTP_409_CONFLICT, "This sale is voided, so it can't be billed"),
+    "pan_required": (
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "Add your business PAN number in Settings before issuing bills",
+    ),
+    "calendar_out_of_range": (status.HTTP_422_UNPROCESSABLE_CONTENT, "Today's date is outside the app's calendar"),
+    "invalid_bill": (status.HTTP_422_UNPROCESSABLE_CONTENT, "That bill isn't valid"),
     "idempotency_conflict": (
         status.HTTP_422_UNPROCESSABLE_CONTENT,
         "This Idempotency-Key was already used for a different request",

@@ -2,7 +2,10 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { Ban, ChevronLeft } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Ban, ChevronLeft, ChevronRight, ReceiptText } from "lucide-react";
+import { BillCustomerFields, cleanPhone, panValid, phoneValid, type CustomerValues } from "@/components/bills/BillCustomerFields";
+import { billErrorMessage } from "@/components/bills/billErrors";
 import { describeTransaction } from "@/components/bookkeeping/TransactionRow";
 import { Alert } from "@/components/ui/Alert";
 import { LabelText } from "@/components/ui/LabelText";
@@ -15,17 +18,19 @@ import { labels, paymentLabels, transactionTypeLabels, unitLabels } from "@/i18n
 import { ApiError } from "@/lib/api";
 import { formatBS, formatNepalDateTime, formatNepalTime, nepalDateOf, formatAD } from "@/lib/datetime";
 import { formatNPR, formatQuantity } from "@/lib/money";
-import type { TransactionDetail } from "@/types/api";
+import { paisaToDecimalString, toPaisa } from "@/lib/quantity";
+import type { BillDetail, TransactionDetail } from "@/types/api";
 import { useLanguage } from "@/i18n/language";
 
 export function TransactionView({ id, justSaved }: { id: string; justSaved: boolean }) {
   const { t } = useLanguage();
   const api = useApi();
-  const { base, isOwner } = useBusiness();
+  const { base, isOwner, business } = useBusiness();
   const [tx, setTx] = useState<TransactionDetail | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [voiding, setVoiding] = useState(false);
+  const [billing, setBilling] = useState(false);
 
   useEffect(() => {
     api<TransactionDetail>(`${base}/transactions/${id}`).then(setTx, (caught: unknown) => {
@@ -59,6 +64,9 @@ export function TransactionView({ id, justSaved }: { id: string; justSaved: bool
   }
 
   const voided = tx.status === "voided";
+  const discounted = tx.discount_amount !== "0.00";
+  // Exact: paisa as BigInt, never floats.
+  const subtotal = paisaToDecimalString(toPaisa(tx.total_amount) + toPaisa(tx.discount_amount));
   const bs = formatBS(tx.occurred_bs);
   const sign = tx.type === "sale" || tx.type === "income" ? "+" : "−";
 
@@ -114,7 +122,55 @@ export function TransactionView({ id, justSaved }: { id: string; justSaved: bool
               </li>
             ))}
           </ul>
+          {discounted && (
+            <div className="flex flex-col gap-1 border-t border-sage-300/40 px-4 py-3 text-body">
+              <p className="flex justify-between text-ink-muted">
+                {t(labels.subtotal)}
+                <span className="tabular">{formatNPR(subtotal)}</span>
+              </p>
+              <p className="flex justify-between text-ink-muted">
+                {t(labels.discount)}
+                <span className="tabular">− {formatNPR(tx.discount_amount)}</span>
+              </p>
+              <p className="flex justify-between font-medium">
+                {t(labels.total)}
+                <span className="tabular">{formatNPR(tx.total_amount)}</span>
+              </p>
+            </div>
+          )}
         </section>
+      )}
+
+      {tx.type === "sale" && tx.bill_id && (
+        <Link
+          href={`/bills/${tx.bill_id}`}
+          className="flex min-h-16 items-center gap-3 rounded-card bg-surface px-4 py-3 hover:bg-sage-50"
+        >
+          <ReceiptText aria-hidden className="size-6 shrink-0 text-terracotta-700" />
+          <span className="flex flex-1 flex-col">
+            <span className="text-caption text-ink-muted">{t(labels.bill)}</span>
+            <span className="tabular text-body font-medium">{tx.bill_number}</span>
+          </span>
+          <ChevronRight aria-hidden className="size-5 text-ink-muted" />
+        </Link>
+      )}
+      {tx.type === "sale" && !tx.bill_id && !voided && (
+        business.pan_number ? (
+          <Button variant="secondary" onClick={() => setBilling(true)}>
+            <ReceiptText aria-hidden className="size-5" />
+            {t(labels.makeBill)}
+          </Button>
+        ) : (
+          <p className="rounded-card bg-surface p-4 text-caption text-ink-muted">
+            {t({
+              ne: "बिल बनाउन पहिले सेटिङमा व्यवसायको प्यान नं. थप्नुहोस्।",
+              en: "To issue bills, first add your business PAN in Settings.",
+            })}{" "}
+            <Link href="/settings" className="text-terracotta-700 underline">
+              {t(labels.settings)}
+            </Link>
+          </p>
+        )
       )}
 
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-card bg-surface p-4 text-body">
@@ -146,6 +202,10 @@ export function TransactionView({ id, justSaved }: { id: string; justSaved: bool
           {t(labels.voidTransaction)}
         </Button>
       )}
+
+      <Sheet open={billing} onClose={() => setBilling(false)} title={labels.makeBill}>
+        {billing && <MakeBillForm tx={tx} onCancel={() => setBilling(false)} />}
+      </Sheet>
 
       <Sheet open={voiding} onClose={() => setVoiding(false)} title={labels.voidTransaction}>
         {voiding && (
@@ -206,6 +266,14 @@ function VoidForm({
           en: "Once voided it leaves every total and any stock is put back, but the record stays.",
         })}
       </p>
+      {tx.bill_number && (
+        <p className="text-caption text-error-600">
+          {t({
+            ne: `यसको बिल (${tx.bill_number}) पनि रद्द हुनेछ।`,
+            en: `Its bill (${tx.bill_number}) will be cancelled too.`,
+          })}
+        </p>
+      )}
       <TextField label={labels.voidReason} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} autoFocus autoComplete="off" />
       {error && <Alert tone="error">{error}</Alert>}
       <div className="grid grid-cols-2 gap-3">
@@ -214,6 +282,65 @@ function VoidForm({
         </Button>
         <Button type="submit" variant="danger" loading={saving}>
           {t(labels.voidTransaction)}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** Bill an existing sale. Lines, discount and totals come from the sale. */
+function MakeBillForm({ tx, onCancel }: { tx: TransactionDetail; onCancel: () => void }) {
+  const { t } = useLanguage();
+  const api = useApi();
+  const router = useRouter();
+  const { base } = useBusiness();
+  const [values, setValues] = useState<CustomerValues>({ name: tx.party_name ?? "", pan: "", address: "", phone: "" });
+  const [showErrors, setShowErrors] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setShowErrors(true);
+    if (!panValid(values.pan) || !phoneValid(values.phone)) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const bill = await api<BillDetail>(`${base}/bills`, {
+        method: "POST",
+        body: {
+          transaction_id: tx.id,
+          customer_name: values.name.trim() || null,
+          customer_pan: values.pan.trim() || null,
+          customer_address: values.address.trim() || null,
+          customer_phone: cleanPhone(values.phone) || null,
+        },
+      });
+      router.push(`/bills/${bill.id}?saved=1`);
+    } catch (caught) {
+      // A double tap already issued it: go to that bill.
+      if (caught instanceof ApiError && caught.code === "already_billed") {
+        const fresh = await api<TransactionDetail>(`${base}/transactions/${tx.id}`).catch(() => null);
+        if (fresh?.bill_id) return router.push(`/bills/${fresh.bill_id}`);
+      }
+      setError(billErrorMessage(caught, t));
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} noValidate className="flex flex-col gap-4">
+      <p className="text-body">
+        {describeTransaction(tx, t)} · <span className="tabular font-medium">{formatNPR(tx.total_amount)}</span>
+      </p>
+      <BillCustomerFields values={values} onChange={setValues} showErrors={showErrors} />
+      {error && <Alert tone="error">{error}</Alert>}
+      <div className="grid grid-cols-2 gap-3">
+        <Button variant="secondary" onClick={onCancel} disabled={saving}>
+          {t(labels.cancel)}
+        </Button>
+        <Button type="submit" loading={saving}>
+          {t(labels.makeBill)}
         </Button>
       </div>
     </form>

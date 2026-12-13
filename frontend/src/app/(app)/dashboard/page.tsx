@@ -62,7 +62,7 @@ export default function DashboardPage() {
           <QuickAction icon={ShoppingCart} label={labels.recordSale} tone="mint" onClick={() => router.push("/bookkeeping/new?type=sale")} />
           <QuickAction icon={Wallet} label={labels.addExpense} tone="yellow" onClick={() => router.push("/bookkeeping/new?type=expense")} />
           <QuickAction icon={PackagePlus} label={labels.addStock} tone="peach" onClick={() => router.push("/inventory")} />
-          <QuickAction icon={ReceiptText} label={labels.newBill} tone="rose" disabled />
+          <QuickAction icon={ReceiptText} label={labels.newBill} tone="rose" onClick={() => router.push("/bookkeeping/new?type=sale&bill=1")} />
         </div>
       </section>
 

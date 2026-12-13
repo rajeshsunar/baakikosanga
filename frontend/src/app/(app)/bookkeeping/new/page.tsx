@@ -8,9 +8,10 @@ const TYPES: readonly TransactionType[] = ["sale", "purchase", "income", "expens
 export default function Page({ searchParams }: PageProps<"/bookkeeping/new">) {
   return (
     <Suspense fallback={<p className="text-body text-ink-muted">…</p>}>
-      {searchParams.then(({ type }) => {
+      {searchParams.then(({ type, bill }) => {
         const value = TYPES.find((t) => t === type) ?? "sale";
-        return <NewTransaction key={value} type={value} />;
+        // ?bill=1 opens a sale with "make a PAN bill" already ticked.
+        return <NewTransaction key={`${value}-${bill}`} type={value} withBill={bill === "1"} />;
       })}
     </Suspense>
   );

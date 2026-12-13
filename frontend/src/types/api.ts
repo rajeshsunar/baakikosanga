@@ -170,6 +170,10 @@ export interface TransactionInput {
   note?: string | null;
   /** Omit for "now". */
   occurred_at?: string;
+  /** Sale only: taken off the line totals. */
+  discount?: string;
+  /** Sale only: also issue a PAN bill, in the same step. */
+  bill?: BillCustomer;
 }
 
 export interface TransactionItem {
@@ -190,7 +194,9 @@ export interface Transaction {
   occurred_at: string;
   /** BS date in Nepal time, "2083-08-27". */
   occurred_bs: string;
+  /** Sales: line totals − discount. */
   total_amount: string;
+  discount_amount: string;
   category: string | null;
   payment_method: PaymentMethod;
   party_name: string | null;
@@ -204,6 +210,9 @@ export interface Transaction {
   created_at: string;
   description: string | null;
   item_count: number;
+  /** The sale's valid PAN bill, if any. */
+  bill_id: string | null;
+  bill_number: string | null;
 }
 
 export interface TransactionDetail extends Transaction {
@@ -250,4 +259,71 @@ export interface Dashboard {
     today: Summary;
     recent: Transaction[];
   };
+}
+
+// ── PAN bills (Phase 5) ──
+
+/** All optional. Without a name, the sale's customer name is used. */
+export interface BillCustomer {
+  customer_name?: string | null;
+  customer_pan?: string | null;
+  customer_address?: string | null;
+  customer_phone?: string | null;
+}
+
+export type BillStatus = "issued" | "cancelled";
+export type BillLanguage = "ne" | "en";
+export type PaperSize = "a4" | "a5";
+
+export interface Bill {
+  id: string;
+  transaction_id: string;
+  /** "2083/84-000001" */
+  bill_number: string;
+  fiscal_year: string;
+  bill_date: string;
+  /** "2083-08-27" */
+  bill_date_bs: string;
+  issued_at: string;
+  issued_by_name: string | null;
+  customer_name: string | null;
+  total_amount: string;
+  status: BillStatus;
+  cancelled_at: string | null;
+  cancel_reason: string | null;
+}
+
+export interface BillItem {
+  line_no: number;
+  product_id: string | null;
+  description: string;
+  unit: Unit;
+  quantity: string;
+  unit_price: string;
+  line_total: string;
+}
+
+/** No VAT fields — PAN bills only. */
+export interface BillDetail extends Bill {
+  seller_name: string;
+  seller_name_ne: string | null;
+  seller_pan: string;
+  seller_address: string | null;
+  seller_phone: string | null;
+  customer_pan: string | null;
+  customer_address: string | null;
+  customer_phone: string | null;
+  payment_method: PaymentMethod;
+  subtotal: string;
+  discount_amount: string;
+  cancelled_by_name: string | null;
+  created_via: CreatedVia;
+  amount_in_words_en: string;
+  amount_in_words_ne: string;
+  items: BillItem[];
+}
+
+export interface BillPage {
+  items: Bill[];
+  next_cursor: string | null;
 }

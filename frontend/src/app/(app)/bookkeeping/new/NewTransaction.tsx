@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, PenLine, Plus, Search, Trash2, TriangleAlert } from "lucide-react";
+import { ChevronLeft, PenLine, Plus, ReceiptText, Search, Trash2, TriangleAlert } from "lucide-react";
+import { BillCustomerFields, cleanPhone, panValid, phoneValid } from "@/components/bills/BillCustomerFields";
+import { billErrorMessage } from "@/components/bills/billErrors";
 import { Alert } from "@/components/ui/Alert";
 import { LabelText } from "@/components/ui/LabelText";
 import { Button } from "@/components/ui/Button";
@@ -68,8 +70,9 @@ const titles: Record<TransactionType, Label> = {
 const QTY_ERROR: Label = { ne: "मान्य परिमाण लेख्नुहोस् (जस्तै 2.5)", en: "Enter a quantity like 2.5" };
 const PRICE_ERROR: Label = { ne: "मान्य मूल्य लेख्नुहोस् (जस्तै 60 वा 60.50)", en: "Enter a price like 60 or 60.50" };
 const AMOUNT_ERROR: Label = { ne: "मान्य रकम लेख्नुहोस् (जस्तै 500 वा 500.50)", en: "Enter an amount like 500 or 500.50" };
+const DISCOUNT_ERROR: Label = { ne: "छुट जम्मा रकमभन्दा बढी हुन सक्दैन", en: "The discount can't be more than the total" };
 
-export function NewTransaction({ type }: { type: TransactionType }) {
+export function NewTransaction({ type, withBill = false }: { type: TransactionType; withBill?: boolean }) {
   const { t } = useLanguage();
   const { isOwner } = useBusiness();
   const allowed = type === "sale" || type === "expense" || isOwner;
@@ -83,7 +86,7 @@ export function NewTransaction({ type }: { type: TransactionType }) {
         <LabelText label={titles[type]} size="heading" />
       </h1>
       {allowed ? (
-        <TransactionForm type={type} />
+        <TransactionForm type={type} withBill={withBill} />
       ) : (
         <Alert tone="error">{t({ ne: "यो मालिकले मात्र लेख्न मिल्छ।", en: "Only the owner can record this." })}</Alert>
       )}
@@ -91,11 +94,12 @@ export function NewTransaction({ type }: { type: TransactionType }) {
   );
 }
 
-function TransactionForm({ type }: { type: TransactionType }) {
+function TransactionForm({ type, withBill }: { type: TransactionType; withBill: boolean }) {
   const { t } = useLanguage();
   const api = useApi();
   const router = useRouter();
-  const { base } = useBusiness();
+  const { base, business } = useBusiness();
+  const hasPan = Boolean(business.pan_number);
   const withItems = type === "sale" || type === "purchase";
   const today = nepalToday();
 
@@ -105,6 +109,11 @@ function TransactionForm({ type }: { type: TransactionType }) {
   const [payment, setPayment] = useState<PaymentMethod>("cash");
   const [party, setParty] = useState("");
   const [note, setNote] = useState("");
+  const [discount, setDiscount] = useState("");
+  const [makeBill, setMakeBill] = useState(withBill && type === "sale" && hasPan);
+  const [customerPan, setCustomerPan] = useState("");
+  const [customerAddress, setCustomerAddress] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
   const [when, setWhen] = useState<When>("today");
   const [otherDate, setOtherDate] = useState(addDays(today, -2));
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -126,12 +135,19 @@ function TransactionForm({ type }: { type: TransactionType }) {
   });
   const parsedAmount = parseMoneyInput(amount);
   const amountValid = parsedAmount !== null && toPaisa(parsedAmount) > 0n;
-  const total = withItems
+  const subtotal = withItems
     ? parsedLines.reduce((sum, p) => sum + (p.total ?? 0n), 0n)
     : amountValid
       ? toPaisa(parsedAmount)
       : 0n;
-  const formValid = withItems ? lines.length > 0 && parsedLines.every((p) => p.valid) : amountValid;
+  // Sale only (Q15): an optional discount off the whole sale.
+  const parsedDiscount = type === "sale" && discount.trim() ? parseMoneyInput(discount) : "0";
+  const discountPaisa = parsedDiscount === null ? null : toPaisa(parsedDiscount);
+  const discountValid = discountPaisa !== null && discountPaisa <= subtotal;
+  const total = discountValid ? subtotal - discountPaisa : subtotal;
+  const billValid = !makeBill || (panValid(customerPan) && phoneValid(customerPhone));
+  const formValid =
+    (withItems ? lines.length > 0 && parsedLines.every((p) => p.valid) : amountValid) && discountValid && billValid;
   const occurredOn = when === "today" ? today : when === "yesterday" ? addDays(today, -1) : otherDate;
   const dateValid = /^\d{4}-\d{2}-\d{2}$/.test(occurredOn) && occurredOn <= today;
 
@@ -176,6 +192,14 @@ function TransactionForm({ type }: { type: TransactionType }) {
       body.amount = parsedAmount!;
       body.category = category;
     }
+    if (discountPaisa) body.discount = paisaToDecimalString(discountPaisa);
+    if (makeBill) {
+      body.bill = {
+        customer_pan: customerPan.trim() || null,
+        customer_address: customerAddress.trim() || null,
+        customer_phone: cleanPhone(customerPhone) || null,
+      };
+    }
     return body;
   }
 
@@ -197,10 +221,10 @@ function TransactionForm({ type }: { type: TransactionType }) {
         body,
         headers: { "Idempotency-Key": idempotencyKey.current(body) },
       });
-      router.push(`/bookkeeping/${saved.id}?saved=1`);
+      router.push(saved.bill_id ? `/bills/${saved.bill_id}?saved=1` : `/bookkeeping/${saved.id}?saved=1`);
     } catch (caught) {
       setConfirming(false);
-      setError(caught instanceof Error ? caught.message : String(caught));
+      setError(billErrorMessage(caught, t));
       setSaving(false);
     }
   }
@@ -357,9 +381,93 @@ function TransactionForm({ type }: { type: TransactionType }) {
       <TextField label={partyLabel} value={party} onChange={(e) => setParty(e.target.value)} maxLength={120} optional autoComplete="off" />
       <TextField label={labels.note} value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} optional autoComplete="off" />
 
-      <div className="flex items-baseline justify-between rounded-card bg-surface p-4" aria-live="polite">
-        <LabelText label={labels.total} size="caption" />
-        <span className="tabular text-display font-medium">{formatNPR(paisaToDecimalString(total))}</span>
+      {type === "sale" && (
+        <TextField
+          label={labels.discount}
+          value={discount}
+          onChange={(e) => setDiscount(e.target.value)}
+          inputMode="decimal"
+          placeholder="रु"
+          optional
+          autoComplete="off"
+          error={
+            discount.trim()
+              ? parsedDiscount === null
+                ? t(AMOUNT_ERROR)
+                : !discountValid
+                  ? t(DISCOUNT_ERROR)
+                  : undefined
+              : undefined
+          }
+        />
+      )}
+
+      {type === "sale" && (
+        <section className="flex flex-col gap-3 rounded-card bg-surface p-4" aria-labelledby="bill-heading">
+          <label className="flex min-h-12 items-center gap-3">
+            <input
+              type="checkbox"
+              checked={makeBill}
+              disabled={!hasPan}
+              onChange={(e) => setMakeBill(e.target.checked)}
+              className="size-6 accent-terracotta-700"
+            />
+            <ReceiptText aria-hidden className="size-5 text-terracotta-700" />
+            <span id="bill-heading" className="text-body font-medium">
+              {t(labels.makeBill)}
+            </span>
+          </label>
+          {!hasPan && (
+            <p className="text-caption text-ink-muted">
+              {t({
+                ne: "बिल बनाउन पहिले सेटिङमा व्यवसायको प्यान नं. थप्नुहोस्।",
+                en: "To issue bills, first add your business PAN in Settings.",
+              })}{" "}
+              <Link href="/settings" className="text-terracotta-700 underline">
+                {t(labels.settings)}
+              </Link>
+            </p>
+          )}
+          {makeBill && (
+            <>
+              <p className="text-caption text-ink-muted">
+                {t({
+                  ne: "ग्राहकको नाम माथि लेख्नुहोस्। तलका विवरण ऐच्छिक हुन्।",
+                  en: "Write the customer's name above. The details below are optional.",
+                })}
+              </p>
+              <BillCustomerFields
+                values={{ name: "", pan: customerPan, address: customerAddress, phone: customerPhone }}
+                onChange={(v) => {
+                  setCustomerPan(v.pan);
+                  setCustomerAddress(v.address);
+                  setCustomerPhone(v.phone);
+                }}
+                showErrors={showErrors}
+                withName={false}
+              />
+            </>
+          )}
+        </section>
+      )}
+
+      <div className="flex flex-col gap-1 rounded-card bg-surface p-4" aria-live="polite">
+        {discountPaisa !== null && discountPaisa > 0n && discountValid && (
+          <>
+            <p className="flex justify-between text-body text-ink-muted">
+              {t(labels.subtotal)}
+              <span className="tabular">{formatNPR(paisaToDecimalString(subtotal))}</span>
+            </p>
+            <p className="flex justify-between text-body text-ink-muted">
+              {t(labels.discount)}
+              <span className="tabular">− {formatNPR(paisaToDecimalString(discountPaisa))}</span>
+            </p>
+          </>
+        )}
+        <div className="flex items-baseline justify-between">
+          <LabelText label={labels.total} size="caption" />
+          <span className="tabular text-display font-medium">{formatNPR(paisaToDecimalString(total))}</span>
+        </div>
       </div>
 
       {error && <Alert tone="error">{error}</Alert>}
@@ -393,10 +501,23 @@ function TransactionForm({ type }: { type: TransactionType }) {
                   {t(categoryOptions[category as keyof typeof categoryOptions])}
                 </p>
               )}
+              {discountPaisa !== null && discountPaisa > 0n && (
+                <p className="flex justify-between border-t border-sage-300/40 pt-2 text-body">
+                  {t(labels.discount)}
+                  <span className="tabular">− {formatNPR(paisaToDecimalString(discountPaisa))}</span>
+                </p>
+              )}
               <p className="flex justify-between border-t border-sage-300/40 pt-2 text-heading font-medium">
                 {t(labels.total)}
                 <span className="tabular">{formatNPR(paisaToDecimalString(total))}</span>
               </p>
+              {makeBill && (
+                <p className="flex items-center gap-2 text-body text-terracotta-700">
+                  <ReceiptText aria-hidden className="size-5" />
+                  {t({ ne: "प्यान बिल पनि बन्नेछ", en: "A PAN bill will be issued too" })}
+                  {customerPan.trim() && ` · ${t(labels.customerPan)}: ${customerPan.trim()}`}
+                </p>
+              )}
               <p className="text-caption text-ink-muted">
                 {t(paymentLabels[payment])} · {t(dateLabel)} ({formatAD(occurredOn)})
                 {party.trim() && ` · ${party.trim()}`}

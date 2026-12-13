@@ -23,6 +23,7 @@ class Transaction(Base):
     type: Mapped[str] = mapped_column(String)
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     total_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    discount_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     category: Mapped[str | None] = mapped_column(String)
     payment_method: Mapped[str] = mapped_column(String)
     party_name: Mapped[str | None] = mapped_column(Text)

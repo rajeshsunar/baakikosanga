@@ -20,7 +20,8 @@ Start with [`docs/00-architecture.md`](docs/00-architecture.md).
 | 2 | Authentication & business profile | ✅ Done — isolation tests pass against the dev project |
 | 3 | Dashboard & inventory | ✅ Built and tested — shopkeeper usability check still to do |
 | 4 | Bookkeeping | ✅ Built and tested — sales, purchases, income, expenses, voiding, daily / BS-monthly summaries |
-| 5 | PAN bills | Next — needs the bill-format answers (Q13–Q15) first |
+| 5 | PAN bills | ✅ Built and tested — bills for sales, gapless numbers per fiscal year, A4/A5 PDF in Nepali or English, cancel; still to do: a test print on your real printer |
+| 6 | AI text assistant | Next |
 
 ## Prerequisites
 
@@ -82,9 +83,22 @@ Use a **development** project for local work; create a separate one for producti
 6. **Google sign-in** — in [Google Cloud Console](https://console.cloud.google.com/apis/credentials): create an OAuth client ID (type *Web application*), and add the callback URL that Supabase shows under Authentication → Providers → Google as an authorized redirect URI. Paste the client ID and secret into that Supabase page and enable Google.
 7. Restart both servers. `/health` should report `"database":"ok"`, and http://localhost:3000 should send you to the login page.
 
-### 4. Integration tests (Phase 2–4 exit checks)
+### 4. PDF bills (Phase 5)
 
-These tests create throw-away accounts in your **development** project, then delete them. They prove that one business can't read or change another's data (through the API *and* directly in Postgres) and that staff permissions hold. For inventory they also prove that current stock always equals the sum of the stock history, even with simultaneous changes; that a product with history can't be deleted; and that 2.5 kg stays exactly 2.5. For bookkeeping they prove that a retried save (same `Idempotency-Key`) records once, even when sent simultaneously; that daily and monthly totals match hand-calculated figures, including a sale at 23:50 Nepal time; that voided entries leave every total; and that nobody, not even the database owner, can edit a recorded transaction.
+Bill PDFs are made with WeasyPrint, which needs the **Pango** text library. Without it the app still works, but *Download* / *Print* on a bill says PDFs aren't set up.
+
+- **Docker / Render (Linux):** nothing to do — the Dockerfile installs it.
+- **Windows (local development):** point the backend at a folder of Pango DLLs in `backend/.env`, then restart it:
+  ```
+  WEASYPRINT_DLL_DIRECTORIES=C:\Users\user\.baaki\pango\bin
+  ```
+  That folder holds the MSYS2 UCRT64 Pango packages, unpacked on their own (checksums verified against repo.msys2.org). Alternatively, with an up-to-date MSYS2, run `pacman -S mingw-w64-ucrt-x86_64-pango` and use `C:\msys64\ucrt64\bin`.
+
+The fonts (Hind, plus Noto Sans Devanagari for the digits ०–९) are bundled in `backend/app/bills/fonts`, so PDFs look the same on every machine.
+
+### 5. Integration tests (Phase 2–5 exit checks)
+
+These tests create throw-away accounts in your **development** project, then delete them. They prove that one business can't read or change another's data (through the API *and* directly in Postgres) and that staff permissions hold. For inventory they also prove that current stock always equals the sum of the stock history, even with simultaneous changes; that a product with history can't be deleted; and that 2.5 kg stays exactly 2.5. For bookkeeping they prove that a retried save (same `Idempotency-Key`) records once, even when sent simultaneously; that daily and monthly totals match hand-calculated figures, including a sale at 23:50 Nepal time; that voided entries leave every total; and that nobody, not even the database owner, can edit a recorded transaction. For bills they prove that 50 bills issued at the same moment get 50 consecutive numbers with no gaps or duplicates (even with failed attempts mixed in), that a bill can't be edited, and that a voided sale's bill is cancelled.
 
 Add to `backend/.env` (test-only — never put the service-role key in the frontend or production settings):
 

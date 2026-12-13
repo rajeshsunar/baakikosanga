@@ -1,7 +1,5 @@
-import { ReceiptText } from "lucide-react";
-import { EmptyState } from "@/components/ui/EmptyState";
-import { labels } from "@/i18n/labels";
+import { BillsList } from "./BillsList";
 
 export default function Page() {
-  return <EmptyState icon={ReceiptText} title={labels.navBills} description="PAN bill creation, PDF download and printing arrive in Phase 5." />;
+  return <BillsList />;
 }

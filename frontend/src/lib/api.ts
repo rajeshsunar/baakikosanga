@@ -47,10 +47,15 @@ interface RequestOptions {
   token?: string;
   /** Extra headers, e.g. Idempotency-Key. */
   headers?: Record<string, string>;
+  /** "blob" for files such as bill PDFs. */
+  responseType?: "json" | "blob";
 }
 
-export async function apiRequest<T>(path: string, { method = "GET", body, token, headers: extra }: RequestOptions = {}): Promise<T> {
-  const headers: Record<string, string> = { Accept: "application/json", ...extra };
+export async function apiRequest<T>(
+  path: string,
+  { method = "GET", body, token, headers: extra, responseType = "json" }: RequestOptions = {},
+): Promise<T> {
+  const headers: Record<string, string> = { Accept: responseType === "blob" ? "*/*" : "application/json", ...extra };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (token) headers.Authorization = `Bearer ${token}`;
 
@@ -61,6 +66,7 @@ export async function apiRequest<T>(path: string, { method = "GET", body, token,
   });
   if (!response.ok) throw await toApiError(response);
   if (response.status === 204) return undefined as T;
+  if (responseType === "blob") return (await response.blob()) as T;
   return (await response.json()) as T;
 }
 

@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import APP_VERSION, Settings, get_settings
 from app.core.security import TokenVerifier
 from app.database.session import create_engine, create_session_factory
-from app.routers import bookkeeping, businesses, health, inventory, me
+from app.routers import bills, bookkeeping, businesses, health, inventory, me
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -51,6 +51,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(businesses.router)
     app.include_router(inventory.router)
     app.include_router(bookkeeping.router)
+    app.include_router(bills.router)
     return app
 
 
