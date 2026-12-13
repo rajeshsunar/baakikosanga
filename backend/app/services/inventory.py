@@ -24,6 +24,7 @@ from app.schemas.inventory import (
     CategoryCreate,
     CategoryOut,
     CategoryUpdate,
+    CreatedVia,
     MovementOut,
     ProductCreate,
     ProductDeleteOut,
@@ -221,6 +222,7 @@ async def _audit(
     entity_id: uuid.UUID,
     before: ProductOut | None,
     after: ProductOut | None,
+    via: CreatedVia = "manual",
 ) -> None:
     await db.execute(
         insert(audit_log).values(
@@ -231,24 +233,29 @@ async def _audit(
             entity_id=entity_id,
             before=before.model_dump(mode="json") if before else None,
             after=after.model_dump(mode="json") if after else None,
+            channel=via,
         )
     )
 
 
 async def create_product(
-    db: AsyncSession, user: AuthenticatedUser, business_id: uuid.UUID, data: ProductCreate
+    db: AsyncSession,
+    user: AuthenticatedUser,
+    business_id: uuid.UUID,
+    data: ProductCreate,
+    via: CreatedVia = "manual",
 ) -> ProductOut:
     require_owner(await get_role(db, user, business_id))
     values = data.model_dump(exclude={"opening_stock"})
     try:
         product_id = await db.scalar(insert(Product).values(business_id=business_id, **values).returning(Product.id))
         if data.opening_stock > 0:
-            await _record_movement(db, product_id, data.opening_stock, "opening", data.purchase_price, None)
+            await _record_movement(db, product_id, data.opening_stock, "opening", data.purchase_price, None, via)
     except DBAPIError as exc:
         _raise_mapped(exc)
 
     created = await _load_product(db, business_id, product_id, "owner")
-    await _audit(db, user, business_id, "create", product_id, None, created)
+    await _audit(db, user, business_id, "create", product_id, None, created, via)
     return created
 
 
@@ -310,15 +317,21 @@ async def _record_movement(
     reason: str,
     unit_cost: Decimal | None,
     note: str | None,
+    via: CreatedVia = "manual",
 ) -> Decimal:
     return await db.scalar(
-        text("select public.record_stock_movement(:product_id, :delta, :reason, :unit_cost, :note, 'manual')"),
-        {"product_id": product_id, "delta": delta, "reason": reason, "unit_cost": unit_cost, "note": note},
+        text("select public.record_stock_movement(:product_id, :delta, :reason, :unit_cost, :note, :via)"),
+        {"product_id": product_id, "delta": delta, "reason": reason, "unit_cost": unit_cost, "note": note, "via": via},
     )
 
 
 async def change_stock(
-    db: AsyncSession, user: AuthenticatedUser, business_id: uuid.UUID, product_id: uuid.UUID, data: StockChange
+    db: AsyncSession,
+    user: AuthenticatedUser,
+    business_id: uuid.UUID,
+    product_id: uuid.UUID,
+    data: StockChange,
+    via: CreatedVia = "manual",
 ) -> ProductOut:
     require_owner(await get_role(db, user, business_id))
     # Confirms the product belongs to THIS business before touching stock.
@@ -332,7 +345,7 @@ async def change_stock(
         else:
             delta = data.quantity if data.action == "in" else -data.quantity
             assert data.reason is not None  # filled in by StockChange validation
-            await _record_movement(db, product_id, delta, data.reason, data.unit_cost, data.note)
+            await _record_movement(db, product_id, delta, data.reason, data.unit_cost, data.note, via)
     except DBAPIError as exc:
         _raise_mapped(exc)
     return await _load_product(db, business_id, product_id, "owner")

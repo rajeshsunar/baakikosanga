@@ -1,6 +1,6 @@
 # 01 — Database Schema
 
-**Status:** Identity & tenancy (migration 0002), inventory (0003), bookkeeping (0004) and PAN bills (0005) are implemented; the rest is still a proposal. Per brief §9, every table's purpose and relationships are explained here **before** any DDL is written.
+**Status:** Identity & tenancy (migration 0002), inventory (0003), bookkeeping (0004), PAN bills (0005) and the assistant (0006) are implemented; the rest is still a proposal. Per brief §9, every table's purpose and relationships are explained here **before** any DDL is written.
 
 ---
 
@@ -201,6 +201,13 @@ Refinements to the design above, decided in Phase 5 (D19–D22 in `05-open-quest
 **Relationships:** `conversation_id`, `business_id`, `user_id`; `result_transaction_id → transactions` once executed.
 **Key columns:** `tool_name`, `validated_args JSONB` (already passed Pydantic), `preview JSONB` (what the user sees), `status` (`pending` · `confirmed` · `cancelled` · `expired`), `expires_at` (e.g. 10 minutes), `confirmed_at`.
 **Why a table and not just chat memory:** the confirm button must execute *exactly* what was previewed. Storing the validated payload server-side means the client sends only "confirm action X" — it cannot alter the amount between preview and commit.
+
+#### As implemented (migration 0006)
+- Each table carries `business_id` **and** `user_id`; RLS shows rows only to the user who chatted, while they're still a member. Composite foreign keys keep messages and proposals in the same business and user as their conversation.
+- `assistant_messages` has `seq` (ordering), `guarded` (the reply quoted a figure no tool returned and was replaced) and no `stt_*` columns yet (voice is Phase 7). It can't be edited; there's no delete grant.
+- `pending_actions.tool_name` is one of the six write tools; `result_type` / `result_id` point at the transaction or product a confirm created. A trigger allows only one change — pending → confirmed / cancelled — and never to the arguments or preview, for every role. A partial unique index keeps one live proposal per conversation. Expiry is read from `expires_at` (10 minutes).
+- `assistant_messages_today(business_id)` (security definer) counts the whole business's messages since Nepal midnight for the daily cap — RLS alone would only count the caller's own.
+- Confirmed records link back through the idempotency key (= the action id) and `created_via = 'assistant_text'`; `audit_log.channel` says `assistant_text`.
 
 ### Integrity & safety *(additions — required by §12, absent from §9)*
 

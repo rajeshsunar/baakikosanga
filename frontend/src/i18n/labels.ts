@@ -162,7 +162,57 @@ export const labels = {
   issuedBy: { ne: "बिल बनाउने", en: "Issued by" },
   inWords: { ne: "अक्षरमा", en: "In words" },
   noBills: { ne: "अहिलेसम्म कुनै बिल छैन", en: "No bills yet" },
+
+  // Assistant
+  assistantIntro: {
+    ne: "स्टक, बिक्री वा खर्चबारे सोध्नुहोस्, वा के बेच्नुभयो लेख्नुहोस्। सेभ गर्नु अघि म तपाईंलाई देखाउँछु।",
+    en: "Ask about stock, sales or expenses, or type what you sold. I'll show you before anything is saved.",
+  },
+  assistantPlaceholder: { ne: "यहाँ लेख्नुहोस्…", en: "Type here…" },
+  send: { ne: "पठाउनुहोस्", en: "Send" },
+  tryAsking: { ne: "यसरी सोध्न सक्नुहुन्छ", en: "Try asking" },
+  newChat: { ne: "नयाँ कुराकानी", en: "New chat" },
+  thinking: { ne: "सोच्दै…", en: "Thinking…" },
+  loading: { ne: "लोड हुँदैछ…", en: "Loading…" },
+  checkAndConfirm: { ne: "जाँच गर्नुहोस्", en: "Please check" },
+  willBeSaved: { ne: "पक्का गरेपछि मात्र सेभ हुन्छ", en: "Saved only when you confirm" },
+  savedDone: { ne: "सेभ भयो", en: "Saved" },
+  cancelledDone: { ne: "रद्द गरियो", en: "Cancelled" },
+  expiredDone: { ne: "समय सकियो — फेरि सोध्नुहोस्", en: "Expired — please ask again" },
+  view: { ne: "हेर्नुहोस्", en: "View" },
+  usualPrice: { ne: "सधैंको मूल्य", en: "usual price" },
+  shortOfStock: { ne: "स्टकमा यति छैन", en: "Not this much in stock" },
+  stockNow: { ne: "अहिलेको स्टक", en: "Stock now" },
+  stockAfter: { ne: "पछिको स्टक", en: "Stock after" },
+  newProduct: { ne: "नयाँ सामान", en: "New product" },
+  assistantOffTitle: { ne: "सहायक अहिले चालु छैन", en: "The assistant isn't on yet" },
+  assistantOffBody: {
+    ne: "सर्भरमा AI सेटअप भएको छैन। सबै काम तलका बटनबाट गर्न सकिन्छ।",
+    en: "AI isn't set up on the server. Everything works from the buttons below.",
+  },
+  assistantBusy: {
+    ne: "सहायक अहिले व्यस्त छ। एक मिनेटपछि फेरि प्रयास गर्नुहोस्।",
+    en: "The assistant is busy. Please try again in a minute.",
+  },
+  assistantLimit: {
+    ne: "आजका लागि सहायकका सन्देश सकिए। बटनहरू चलिरहन्छन्।",
+    en: "Today's assistant messages are used up. The buttons still work.",
+  },
+  assistantFailed: { ne: "जवाफ आएन। फेरि प्रयास गर्नुहोस्।", en: "No answer came. Please try again." },
+  messagesLeft: { ne: "आज बाँकी सन्देश", en: "Messages left today" },
+  voiceLater: { ne: "बोलेर सोध्ने सुविधा छिट्टै आउँदैछ", en: "Voice is coming soon" },
+  lowStockList: { ne: "कम स्टक", en: "Low stock" },
+  nothingLow: { ne: "कुनै सामान कम छैन", en: "Nothing is low" },
+  transactionCount: { ne: "कारोबार संख्या", en: "Transactions" },
 } satisfies Record<string, Label>;
+
+/** Example commands shown on an empty chat (the brief's own examples). */
+export const assistantExamples: Label[] = [
+  { ne: "आजको बिक्री कति भयो?", en: "How much did I sell today?" },
+  { ne: "आज ५ वटा कोक बेचियो", en: "Sold 5 Cokes today" },
+  { ne: "कुन सामान कम छ?", en: "What's running low?" },
+  { ne: "५०० को यातायात खर्च थप्नुहोस्", en: "Add a 500 transport expense" },
+];
 
 export const transactionTypeLabels = {
   sale: { ne: "बिक्री", en: "Sale" },

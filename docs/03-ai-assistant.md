@@ -1,6 +1,6 @@
 # 03 — AI Assistant (Voice + Text)
 
-**Status:** Phase 0 proposal. Text assistant is built in Phase 6, voice in Phase 7.
+**Status:** Text assistant built (Phase 6) — see §11 for what was implemented and how it differs from the proposal below. Voice is Phase 7.
 
 ---
 
@@ -201,3 +201,26 @@ About **150 utterances**, recorded on a mid-range Android phone:
 | Cost per 1,000 interactions | Viability for an early-stage product | Reported, compared |
 
 The bars are proposals for you to adjust. The result of this evaluation is a short written decision added to `docs/` before Phase 7 starts.
+
+## 11. As implemented (Phase 6)
+
+**Provider (D26).** One adapter (`backend/app/ai/llm.py`) for any provider with an OpenAI-compatible `/chat/completions` endpoint and tool calling. That covers the **free tiers** of Google Gemini, Groq and OpenRouter, and a local Ollama. Switching is configuration only: `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` in `backend/.env`. With no key or model set, the assistant says it isn't set up and shows the ordinary buttons; nothing else in the app depends on it. Free tiers have rate limits; a provider "quota used" reply becomes a friendly "busy, try in a minute". **Privacy:** Google's free tier may use requests to improve its products (paid tier: no) — business data the tools return is sent to the provider.
+
+**Tools** (`backend/app/ai/tools.py`). Differences from §3:
+- `get_summary` (today, yesterday, this BS month, last BS month, a date) replaces the separate sales / expense / profit summaries — one call returns all three (profit for the owner only). `get_recent_transactions` replaces `get_transactions`.
+- Not built: `get_product_history`, `get_stock_level` (folded into `find_products`, which returns stock), `this_week` periods.
+- `adjust_stock` does in/out corrections only (return, opening, damage, adjustment). Bought stock goes through `record_purchase`, which needs the cost.
+- Staff get the read tools plus `record_sale` and `record_expense` (Q18, D24). The filter is applied before the model call **and** re-checked when a tool runs and when an action is confirmed.
+
+**Proposals.** A write tool validates its arguments with the same schemas as the manual forms, looks up real prices and stock, and stores a `pending_actions` row with the validated payload and a structured preview (lines, prices, usual price when a different price was said, stock warnings, totals computed exactly). The app renders the preview; Confirm sends only the action id. Confirm runs the stored payload through the ordinary services inside one transaction with the proposal row locked; the action id doubles as the idempotency key, so simultaneous taps record once. Proposals expire after 10 minutes; a new proposal in the same conversation cancels the earlier one.
+
+**Figures.** Read results are returned to the app as **cards** (products, totals, transactions) and the app shows figures from those, not from the model's sentence. The guard (`backend/app/ai/numbers.py`) extracts every number in the reply (Western or Devanagari digits) and checks it against the numbers in this turn's tool results, the user's message and today's date; on a mismatch the sentence is replaced with a short generic one and the event is flagged (`assistant_messages.guarded`). Known limit: numbers written as *words* in the reply ("पाँच सय") aren't checked — the cards still show the real values.
+
+**Numbers in.** Tool arguments accept `५`, `1,250`, `पाँच`, `पाँच सय`, `साढे तीन`, `डेढ`, `२ दर्जन`, `dui saya` and similar, parsed exactly to Decimal; anything ambiguous is refused so the model asks.
+
+**Context.** The last 12 user/assistant messages of the conversation (tool results are not replayed — follow-ups call tools again), plus a note of any proposal waiting for confirmation. A conversation closes after 30 idle minutes. Replies follow the user's language setting; Nepali in Devanagari (Q16, D23).
+
+**Limits.** At most 5 tool rounds per message. A per-business daily cap (default 200, `ASSISTANT_DAILY_LIMIT`; Q19, D25) counts every member's messages since Nepal midnight. The backend holds no database connection while waiting for the model.
+
+**Not yet done (exit criteria still open).** The §10 evaluation needs a real provider key: intent/slot accuracy on the text test set, and the "incomplete command → question" rate. The automated tests use a scripted model, which proves the plumbing and the safety rules (no write without a confirm tap, cross-business isolation) but not the model's Nepali understanding.
+

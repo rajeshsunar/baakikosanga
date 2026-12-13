@@ -32,6 +32,10 @@ Each one has a **recommended default**, so work isn't blocked — but none of th
 | D20 | Q14 — printer | **Default taken:** A4 and A5 PDF, in Nepali or English; rendered on request (not stored). 80 mm thermal later |
 | D21 | Q15 — bill charges | **Default taken:** discount only, held on the sale so sales and profit include it. No VAT, no other charges |
 | D22 | Amount in words | Both languages, South Asian grouping (lakh, crore). Nepali number words to be checked by a native reader before customer use |
+| D23 | Q16 — reply script | **Default taken:** replies follow the user's language setting; Nepali in Devanagari even for Romanised input |
+| D24 | Q18 — staff and the assistant | **Default taken:** staff can record sales and expenses through the assistant; purchases, other income, stock changes and new products are owner-only |
+| D25 | Q19 — cost ceiling | **Default taken:** 200 assistant messages per business per Nepal day (`ASSISTANT_DAILY_LIMIT`) |
+| D26 | Assistant provider | **Free tier only** (no budget): any OpenAI-compatible provider with tool calling, set in `backend/.env` — Gemini (default address) or Groq. Free-tier data may be used by the provider; revisit before real customers |
 
 ---
 
@@ -127,7 +131,7 @@ Many shops print on **58 mm or 80 mm thermal receipt printers**, not A4. The lay
 
 ## Blocks Phase 6–7 — Assistant
 
-### Q16. Reply script for Romanised input
+### Q16. Reply script for Romanised input — ✅ decided (D23): default
 If a user types *"aaja ko sales kati bhayo"*, should the reply be Devanagari (*आजको बिक्री…*) or Romanised?
 **Default:** Devanagari, following the user's language setting.
 
@@ -135,10 +139,10 @@ If a user types *"aaja ko sales kati bhayo"*, should the reply be Devanagari (*�
 Keeping some audio (with consent) would help measure and improve Nepali recognition. It's also personal data.
 **Default:** don't store audio; store transcripts and confidence only.
 
-### Q18. Can staff use the assistant's write tools?
+### Q18. Can staff use the assistant's write tools? — ✅ decided (D24): default
 **Default:** staff can record sales and expenses through the assistant; product and stock changes are owner-only.
 
-### Q19. Assistant cost ceiling
+### Q19. Assistant cost ceiling — ✅ decided (D25): default
 **Default:** a per-business daily message cap (e.g. 200) until real usage data exists.
 
 ### Q20. STT/TTS early evaluation

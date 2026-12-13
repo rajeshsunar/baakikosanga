@@ -36,6 +36,7 @@ _KNOWN = {
     ),
     "calendar_out_of_range": (status.HTTP_422_UNPROCESSABLE_CONTENT, "Today's date is outside the app's calendar"),
     "invalid_bill": (status.HTTP_422_UNPROCESSABLE_CONTENT, "That bill isn't valid"),
+    "action_already_decided": (status.HTTP_409_CONFLICT, "This request was already confirmed or cancelled"),
     "idempotency_conflict": (
         status.HTTP_422_UNPROCESSABLE_CONTENT,
         "This Idempotency-Key was already used for a different request",

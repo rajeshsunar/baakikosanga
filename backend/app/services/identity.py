@@ -40,6 +40,7 @@ audit_log = table(
     column("entity_id", UUID(as_uuid=True)),
     column("before", JSONB),
     column("after", JSONB),
+    column("channel"),
 )
 
 

@@ -34,6 +34,19 @@ class Settings(BaseSettings):
     # e.g. C:\msys64\ucrt64\bin. Linux/Docker finds Pango by itself.
     weasyprint_dll_directories: str = ""
 
+    # AI assistant (Phase 6). Any provider with an OpenAI-compatible chat API
+    # and tool calling — free tiers included (Gemini, Groq, OpenRouter, a local
+    # Ollama). Empty key or model → the assistant reports "not set up"; the rest of the
+    # app is unaffected. The key lives only here, never in the frontend.
+    llm_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
+    llm_api_key: str = ""
+    # The provider's model id — pick a free-tier model that supports tool
+    # calling (Gemini: listed in AI Studio; Groq: console → Models).
+    llm_model: str = ""
+    llm_timeout_seconds: float = 30
+    # Messages per business per Nepal day (Q19) — also the cost/quota ceiling.
+    assistant_daily_limit: int = 200
+
     # Comma-separated list of frontend origins allowed to call the API.
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:3000"]
 

@@ -327,3 +327,119 @@ export interface BillPage {
   items: Bill[];
   next_cursor: string | null;
 }
+
+// ── AI assistant (Phase 6) ──
+
+export interface AssistantProduct {
+  product_id: string;
+  name: string;
+  name_ne: string | null;
+  unit: Unit;
+  selling_price: string | null;
+  /** null when stock isn't tracked. */
+  quantity_on_hand: string | null;
+  low_stock: boolean;
+}
+
+export interface AssistantTransaction {
+  id: string;
+  type: TransactionType;
+  date_bs: string;
+  total_amount: string;
+  description: string | null;
+  category: string | null;
+  party_name: string | null;
+  payment_method: PaymentMethod;
+}
+
+/** Data straight from the backend's tools — figures are shown from here, not from the model's text. */
+export type AssistantCard =
+  | { type: "products"; low_stock?: boolean; products: AssistantProduct[] }
+  | ({ type: "summary" } & Partial<Omit<Summary, "days">> &
+      Pick<Summary, "period" | "sales" | "income" | "expenses" | "transaction_count" | "bs_year" | "bs_month">)
+  | { type: "transactions"; transactions: AssistantTransaction[] };
+
+export interface PreviewLine {
+  product_id: string;
+  name: string;
+  name_ne: string | null;
+  unit: Unit;
+  quantity: string;
+  unit_price: string;
+  usual_price: string | null;
+  line_total: string;
+  on_hand: string | null;
+  short_of_stock: boolean;
+}
+
+export type ActionPreview =
+  | {
+      kind: "sale" | "purchase";
+      lines: PreviewLine[];
+      subtotal: string;
+      discount: string;
+      total: string;
+      payment_method: PaymentMethod;
+      party_name: string | null;
+      day: "today" | "yesterday";
+    }
+  | {
+      kind: "expense" | "income";
+      amount: string;
+      total: string;
+      category: string;
+      note: string | null;
+      payment_method: PaymentMethod;
+      day: "today" | "yesterday";
+    }
+  | {
+      kind: "stock";
+      product_id: string;
+      name: string;
+      name_ne: string | null;
+      unit: Unit;
+      change: "in" | "out";
+      quantity: string;
+      reason: string;
+      note: string | null;
+      on_hand_before: string;
+      on_hand_after: string;
+    }
+  | {
+      kind: "product";
+      name: string;
+      name_ne: string | null;
+      unit: Unit;
+      selling_price: string | null;
+      purchase_price: string | null;
+      opening_stock: string;
+    };
+
+export type ActionStatus = "pending" | "confirmed" | "cancelled" | "expired";
+
+export interface PendingAction {
+  id: string;
+  tool_name: string;
+  status: ActionStatus;
+  preview: ActionPreview;
+  expires_at: string;
+  result_type: "transaction" | "product" | null;
+  result_id: string | null;
+}
+
+export interface AssistantReply {
+  conversation_id: string;
+  message_id: string;
+  text: string;
+  guarded: boolean;
+  cards: AssistantCard[];
+  pending_action: PendingAction | null;
+  remaining_today: number;
+}
+
+export interface AssistantStatus {
+  configured: boolean;
+  daily_limit: number;
+  used_today: number;
+  remaining_today: number;
+}

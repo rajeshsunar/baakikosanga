@@ -1,6 +1,6 @@
 # 04 — Roadmap, PWA Approach, and Risks
 
-**Status:** Phases 0–5 built. Still open: Phase 3's shopkeeper usability check, and Phase 5's test print on the printer you actually use. Phase 6 (text assistant) is next.
+**Status:** Phases 0–6 built. Still open: Phase 3's shopkeeper usability check; Phase 5's test print on the printer you actually use; Phase 6's evaluation with a real (free-tier) model key — accuracy on Nepali and Romanised commands, and asking instead of guessing. Phase 7 (voice) is next.
 
 ---
 
