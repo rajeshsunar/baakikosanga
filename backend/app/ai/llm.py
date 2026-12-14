@@ -65,9 +65,10 @@ class OpenAICompatibleClient:
     ) -> None:
         if not api_key or not model:
             raise LLMNotConfigured("LLM_API_KEY and LLM_MODEL must be set")
-        self._url = base_url.rstrip("/") + "/chat/completions"
+        self._url = normalise_base_url(base_url) + "/chat/completions"
         self._headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
-        self._model = model
+        # Model lists show ids as "models/gemini-…"; the chat endpoint wants the bare id.
+        self._model = model.strip().removeprefix("models/")
         self._timeout = timeout
         self._transport = transport
 
@@ -84,8 +85,9 @@ class OpenAICompatibleClient:
         except httpx2.HTTPError as exc:
             raise LLMError(f"Could not reach the assistant provider: {type(exc).__name__}") from exc
 
-        if response.status_code == 429:
-            raise LLMRateLimited("Provider quota reached")
+        if response.status_code in (429, 503):
+            # 429: free-tier quota used up; 503: the provider is overloaded ("high demand").
+            raise LLMRateLimited(f"Provider busy ({response.status_code})")
         if response.status_code in (401, 403):
             # Never log the key; the status and a short body are enough.
             logger.error("LLM provider refused the key: %s %s", response.status_code, response.text[:300])
@@ -100,6 +102,18 @@ class OpenAICompatibleClient:
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise LLMError("Unexpected reply from the provider") from exc
         return parse_message(message, data.get("usage") or {})
+
+
+GEMINI_OPENAI_BASE = "https://generativelanguage.googleapis.com/v1beta/openai"
+
+
+def normalise_base_url(base_url: str) -> str:
+    """Accept a pasted Gemini *native* URL (…/v1beta/models/x:generateContent)
+    and use Gemini's OpenAI-compatible endpoint instead."""
+    url = base_url.strip().rstrip("/")
+    if "generativelanguage.googleapis.com" in url and "/openai" not in url:
+        return GEMINI_OPENAI_BASE
+    return url.removesuffix("/chat/completions")
 
 
 def parse_message(message: dict[str, Any], usage: dict[str, Any]) -> LLMReply:

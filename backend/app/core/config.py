@@ -46,6 +46,10 @@ class Settings(BaseSettings):
     llm_timeout_seconds: float = 30
     # Messages per business per Nepal day (Q19) — also the cost/quota ceiling.
     assistant_daily_limit: int = 200
+    # Voice (Phase 7): speech goes to the same provider and key. Empty → use
+    # LLM_MODEL (Gemini models take audio). Audio is never stored.
+    stt_model: str = ""
+    voice_max_seconds: int = 30
 
     # Comma-separated list of frontend origins allowed to call the API.
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:3000"]

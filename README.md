@@ -22,7 +22,8 @@ Start with [`docs/00-architecture.md`](docs/00-architecture.md).
 | 4 | Bookkeeping | ✅ Built and tested — sales, purchases, income, expenses, voiding, daily / BS-monthly summaries |
 | 5 | PAN bills | ✅ Built and tested — bills for sales, gapless numbers per fiscal year, A4/A5 PDF in Nepali or English, cancel; still to do: a test print on your real printer |
 | 6 | AI text assistant | ✅ Built and tested with a scripted model — answers from your data, prepares records you confirm; still to do: try it with a free AI key (see "AI assistant" below) |
-| 7 | Voice assistant | Next |
+| 7 | Voice assistant | ✅ Built and tested with a stand-in model and a fake microphone — speak instead of typing, replies read aloud by the phone; still to do: measure Nepali accuracy on real recordings |
+| 8 | PWA & deployment | Next |
 
 ## Prerequisites
 
@@ -111,7 +112,9 @@ LLM_MODEL=...          # a free-tier "Flash" model id from AI Studio's model lis
 
 Free tiers have request limits (the app shows "busy, try again in a minute" when one is hit), and Google may use free-tier requests to improve its products. `ASSISTANT_DAILY_LIMIT` (default 200) caps messages per business per day.
 
-### 6. Integration tests (Phase 2–6 exit checks)
+**Voice (Phase 7)** uses the same key — nothing else to set up. The mic button appears beside the text box on HTTPS pages and on `localhost`. To use a different model for speech, set `STT_MODEL`; `VOICE_MAX_SECONDS` (default 30) limits a recording. Recordings aren't kept. Spoken replies use the phone's own voice and appear only if the phone has one for your language.
+
+### 6. Integration tests (Phase 2–7 exit checks)
 
 These tests create throw-away accounts in your **development** project, then delete them. They prove that one business can't read or change another's data (through the API *and* directly in Postgres) and that staff permissions hold. For inventory they also prove that current stock always equals the sum of the stock history, even with simultaneous changes; that a product with history can't be deleted; and that 2.5 kg stays exactly 2.5. For bookkeeping they prove that a retried save (same `Idempotency-Key`) records once, even when sent simultaneously; that daily and monthly totals match hand-calculated figures, including a sale at 23:50 Nepal time; that voided entries leave every total; and that nobody, not even the database owner, can edit a recorded transaction. For bills they prove that 50 bills issued at the same moment get 50 consecutive numbers with no gaps or duplicates (even with failed attempts mixed in), that a bill can't be edited, and that a voided sale's bill is cancelled. For the assistant (with a scripted stand-in model, so no key or cost) they prove that nothing is recorded until Confirm, that Confirm records exactly what was shown, once, even when tapped five times at once; that a made-up figure in a reply is replaced; and that nobody else, not even staff of the same shop, can see or confirm someone's prepared records.
 

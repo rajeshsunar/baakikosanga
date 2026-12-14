@@ -7,6 +7,7 @@ system prompt rules. Database flows are in tests/integration/test_assistant.py.
 
 import asyncio
 import json
+import uuid
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -140,12 +141,31 @@ def test_adapter_sends_openai_style_request_and_parses_tool_calls() -> None:
 
 
 @pytest.mark.parametrize(
-    ("status", "error"), [(429, LLMRateLimited), (401, LLMNotConfigured), (403, LLMNotConfigured), (500, LLMError)]
+    ("status", "error"),
+    [(429, LLMRateLimited), (503, LLMRateLimited), (401, LLMNotConfigured), (403, LLMNotConfigured), (500, LLMError)],
 )
 def test_adapter_maps_provider_errors(status: int, error: type[Exception]) -> None:
     client = _client(lambda request: httpx2.Response(status, json={"error": "x"}))
     with pytest.raises(error):
         asyncio.run(client.chat([{"role": "user", "content": "hi"}], []))
+
+
+def test_pasted_gemini_urls_and_model_ids_are_normalised() -> None:
+    from app.ai.llm import GEMINI_OPENAI_BASE, normalise_base_url
+
+    native = "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent"
+    assert normalise_base_url(native) == GEMINI_OPENAI_BASE
+    assert normalise_base_url(GEMINI_OPENAI_BASE + "/") == GEMINI_OPENAI_BASE
+    assert normalise_base_url("https://api.groq.com/openai/v1/chat/completions") == "https://api.groq.com/openai/v1"
+    seen: dict[str, Any] = {}
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        seen["url"], seen["model"] = str(request.url), json.loads(request.content)["model"]
+        return httpx2.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+
+    client = OpenAICompatibleClient(native, "k", "models/gemini-flash-lite-latest", 5, httpx2.MockTransport(handler))
+    asyncio.run(client.chat([{"role": "user", "content": "hi"}], []))
+    assert seen == {"url": GEMINI_OPENAI_BASE + "/chat/completions", "model": "gemini-flash-lite-latest"}
 
 
 def test_adapter_rejects_garbage() -> None:
@@ -259,10 +279,42 @@ def test_prompt_states_the_rules_and_the_reply_language() -> None:
 def test_prompt_carries_the_waiting_record() -> None:
     text = system_prompt(
         business_name="x", language="en", role="owner", today=date(2026, 12, 13),
-        pending={"tool": "record_sale", "preview": {"total": "300.00"}},
+        pending=[{"tool": "record_sale", "preview": {"total": "300.00"}}],
     )
     assert "waiting for the user to confirm" in text and "300.00" in text
 
 
 def test_new_errors_are_mapped() -> None:
     assert "action_already_decided" in _KNOWN
+
+
+# ── sale/purchase lines: unlisted items and line totals ──────────────
+
+
+def test_line_total_gives_exact_price_or_rounds_up_with_the_extra_paisa() -> None:
+    from app.ai.tools import _price_from_total
+
+    assert _price_from_total(Decimal("1000"), Decimal("5")) == (Decimal("200.00"), Decimal("0.00"))
+    # 1500 for 7 packets: 214.29 each makes 1500.03 — the 0.03 comes off as a discount.
+    assert _price_from_total(Decimal("1500"), Decimal("7")) == (Decimal("214.29"), Decimal("0.03"))
+    assert _price_from_total(Decimal("100"), Decimal("2")) == (Decimal("50.00"), Decimal("0.00"))
+
+
+def test_sale_lines_take_a_product_or_an_unlisted_item_with_a_unit() -> None:
+    pid = str(uuid.uuid4())
+    ok = [
+        {"items": [{"product_id": pid, "quantity": "५"}]},
+        {"items": [{"name": "Chamal", "unit": "kg", "quantity": 5, "line_total": "1000"}]},
+        {"items": [{"product_id": pid, "quantity": 2}, {"name": "Bhuja", "unit": "packet", "quantity": 7, "unit_price": 200}]},
+    ]
+    for raw in ok:
+        tools.parse_args("record_sale", "staff", json.dumps(raw, ensure_ascii=False))
+    bad = [
+        {"items": [{"quantity": 5}]},  # neither product nor name
+        {"items": [{"product_id": pid, "name": "x", "unit": "kg", "quantity": 1}]},  # both
+        {"items": [{"name": "Chamal", "quantity": 5, "unit_price": 200}]},  # unlisted without a unit
+        {"items": [{"product_id": pid, "unit": "kg", "quantity": 1}]},  # unit for a listed product
+    ]
+    for raw in bad:
+        with pytest.raises(tools.ToolFailure):
+            tools.parse_args("record_sale", "owner", json.dumps(raw))

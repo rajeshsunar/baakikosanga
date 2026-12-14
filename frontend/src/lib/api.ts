@@ -47,22 +47,25 @@ interface RequestOptions {
   token?: string;
   /** Extra headers, e.g. Idempotency-Key. */
   headers?: Record<string, string>;
+  /** A file to send as-is (e.g. a voice recording), instead of a JSON body. */
+  blob?: Blob;
   /** "blob" for files such as bill PDFs. */
   responseType?: "json" | "blob";
 }
 
 export async function apiRequest<T>(
   path: string,
-  { method = "GET", body, token, headers: extra, responseType = "json" }: RequestOptions = {},
+  { method = "GET", body, blob, token, headers: extra, responseType = "json" }: RequestOptions = {},
 ): Promise<T> {
   const headers: Record<string, string> = { Accept: responseType === "blob" ? "*/*" : "application/json", ...extra };
   if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (blob !== undefined) headers["Content-Type"] = blob.type || "application/octet-stream";
   if (token) headers.Authorization = `Bearer ${token}`;
 
   const response = await fetch(`${API_URL}${path}`, {
     method,
     headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: blob ?? (body === undefined ? undefined : JSON.stringify(body)),
   });
   if (!response.ok) throw await toApiError(response);
   if (response.status === 204) return undefined as T;

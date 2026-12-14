@@ -1,6 +1,6 @@
 # 03 — AI Assistant (Voice + Text)
 
-**Status:** Text assistant built (Phase 6) — see §11 for what was implemented and how it differs from the proposal below. Voice is Phase 7.
+**Status:** Text assistant (Phase 6, §11) and voice (Phase 7, §12) built — those sections say what was implemented and how it differs from the proposal below.
 
 ---
 
@@ -212,6 +212,10 @@ The bars are proposals for you to adjust. The result of this evaluation is a sho
 - `adjust_stock` does in/out corrections only (return, opening, damage, adjustment). Bought stock goes through `record_purchase`, which needs the cost.
 - Staff get the read tools plus `record_sale` and `record_expense` (Q18, D24). The filter is applied before the model call **and** re-checked when a tool runs and when an action is confirmed.
 
+**Several records per message (migration 0007).** One message can prepare several records ("400 for snacks and 5000 for the table"; four items sold) — each is its own card, with a "Confirm all" button when two or more are waiting. The first record a new message prepares cancels the unconfirmed ones from earlier messages, so a correction ("no, 6") can't leave both versions open; the model is told what's waiting and re-prepares anything still wanted. At most 10 per message.
+
+**Unlisted items and line totals.** A sale or purchase line is a listed product (`product_id`) or an item not in the product list (name + unit + price), recorded without stock — the same free-text lines the manual form allows. A price can be given per unit or for the line ("5 kg for 1000" → 200/kg). When a line total doesn't divide exactly (1500 for 7 → 214.29), the sale rounds the unit price up and takes the extra paisa off as a discount so the total is exactly what was said; a purchase asks for the per-unit cost instead.
+
 **Proposals.** A write tool validates its arguments with the same schemas as the manual forms, looks up real prices and stock, and stores a `pending_actions` row with the validated payload and a structured preview (lines, prices, usual price when a different price was said, stock warnings, totals computed exactly). The app renders the preview; Confirm sends only the action id. Confirm runs the stored payload through the ordinary services inside one transaction with the proposal row locked; the action id doubles as the idempotency key, so simultaneous taps record once. Proposals expire after 10 minutes; a new proposal in the same conversation cancels the earlier one.
 
 **Figures.** Read results are returned to the app as **cards** (products, totals, transactions) and the app shows figures from those, not from the model's sentence. The guard (`backend/app/ai/numbers.py`) extracts every number in the reply (Western or Devanagari digits) and checks it against the numbers in this turn's tool results, the user's message and today's date; on a mismatch the sentence is replaced with a short generic one and the event is flagged (`assistant_messages.guarded`). Known limit: numbers written as *words* in the reply ("पाँच सय") aren't checked — the cards still show the real values.
@@ -223,4 +227,21 @@ The bars are proposals for you to adjust. The result of this evaluation is a sho
 **Limits.** At most 5 tool rounds per message. A per-business daily cap (default 200, `ASSISTANT_DAILY_LIMIT`; Q19, D25) counts every member's messages since Nepal midnight. The backend holds no database connection while waiting for the model.
 
 **Not yet done (exit criteria still open).** The §10 evaluation needs a real provider key: intent/slot accuracy on the text test set, and the "incomplete command → question" rate. The automated tests use a scripted model, which proves the plumbing and the safety rules (no write without a confirm tap, cross-business isolation) but not the model's Nepali understanding.
+
+## 12. As implemented (Phase 7 — voice)
+
+**Providers (D27, D28).** No new account or cost. Speech to text goes to the same OpenAI-compatible provider and key as the text assistant: the recording is sent to the model as an `input_audio` part with a "write down exactly what was said" instruction (`backend/app/ai/stt.py`); `STT_MODEL` can name a different model. Spoken replies use the phone's own text-to-speech (Web Speech API). This replaces §10's paid candidates (Google Cloud / Azure speech); §2's "transcribe on the server" principle holds, so the provider stays swappable and measurable.
+
+**Recording.** Tap the mic beside the text box (the first time, a short explanation comes before the browser's permission prompt). The browser records 16 kHz, 16-bit mono WAV — the one format every provider accepts — and stops by itself 1.5 s after the speaker pauses, after 8 s with no speech, or at 30 s (`VOICE_MAX_SECONDS`). A level meter and timer show it's listening; ✕ discards it, "Done" sends it early.
+
+**Transcript.** `POST /assistant/transcribe` (body `audio/wav`) checks the file (WAV, PCM 16-bit mono, 8–48 kHz, 0.3–30 s; anything else 415/413/422), checks membership and the daily cap, and returns `{text, seconds}`. Nothing is stored or logged (Q17, D29). The app then sends the transcript as an ordinary message with `input_mode: "voice"`, shown as the user's bubble with a mic mark and an **Edit** button that puts it back in the text box. Silence comes back empty and shows "nothing was heard". Everything after that is the text assistant: a spoken "5 Coke sold" still only *prepares* a sale that needs a Confirm tap, so a misheard number can't be saved silently.
+
+**Spoken replies.** After a spoken message the reply is read aloud; every reply has a ▶ button. Both appear only when the phone has a voice for the user's language — a Hindi voice reading Nepali would mislead, so it isn't used instead. Amounts are read as words the voice handles ("रु 2,295.00" → "2295 रुपैयाँ").
+
+**Microphone refused or unavailable.** The mic shows as off, a message says how to allow it in the browser settings, and typing and every button keep working. Browsers without recording support (or plain-HTTP pages) don't show the mic.
+
+**Known limits.**
+- No confidence score: Gemini's chat endpoint doesn't return one, so the "transcript + confidence" of §2 is transcript only.
+- Transcription doesn't count towards the daily message cap (the message it produces does). A member could call it repeatedly; the provider's own free-tier limit is the backstop.
+- Measured so far only on an English test clip (exact, ~3 s with `gemini-flash-lite-latest`) and silence (empty). **Nepali accuracy and the §10 bars are not yet measured** — they need real recordings (D30).
 

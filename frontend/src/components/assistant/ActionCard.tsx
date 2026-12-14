@@ -157,6 +157,7 @@ function PreviewView({ preview }: { preview: ActionPreview }) {
                   {t(labels.usualPrice)}: {formatNPR(line.usual_price)}
                 </p>
               )}
+              {line.unlisted && <p className="mt-1 text-caption text-ink-muted">{t(labels.notInList)}</p>}
               {line.short_of_stock && line.on_hand !== null && (
                 <p className="mt-1 flex items-center gap-1 text-caption text-error-600">
                   <TriangleAlert aria-hidden className="size-3.5" />

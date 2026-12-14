@@ -16,6 +16,14 @@ class AssistantMessageIn(_Input):
     text: MessageText
     # Continue this conversation (if it's still open); omit to start a new one.
     conversation_id: uuid.UUID | None = None
+    # "voice": the text is a transcript the user saw (and could edit) before sending.
+    input_mode: Literal["text", "voice"] = "text"
+
+
+class TranscriptOut(BaseModel):
+    # Empty when no words were heard.
+    text: str
+    seconds: float
 
 
 class PendingActionOut(BaseModel):
@@ -39,7 +47,10 @@ class AssistantReply(BaseModel):
     # Data straight from the tools, for the app to show as cards
     # (products, summary, transactions). Figures are shown from here.
     cards: list[dict[str, Any]]
-    pending_action: PendingActionOut | None
+    # Records prepared by this message, waiting for the user's Confirm.
+    pending_actions: list[PendingActionOut]
+    # Unconfirmed records from earlier messages that this message's records replaced.
+    replaced_action_ids: list[uuid.UUID]
     remaining_today: int
 
 

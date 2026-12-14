@@ -20,7 +20,7 @@ from decimal import Decimal
 from typing import Annotated, Any, Literal
 
 from fastapi import HTTPException
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.numbers import parse_number
@@ -109,16 +109,34 @@ class RecentArgs(_Args):
     limit: Annotated[int, Num, Field(ge=1, le=10)] = 5
 
 
-class SaleLine(_Args):
-    product_id: uuid.UUID
+class _Line(_Args):
+    """A listed product (`product_id`) or an item not in the product list
+    (`name` + `unit`, recorded without stock). The price is per unit or, as
+    people usually say it ("5 kg for 1000"), the line's total."""
+
+    product_id: uuid.UUID | None = None
+    name: ProductName | None = None
+    unit: Unit | None = None
     quantity: Annotated[PositiveQuantity, Num]
+    line_total: Annotated[Money | None, Num] = None
+
+    @model_validator(mode="after")
+    def _product_or_name(self) -> "_Line":
+        if (self.product_id is None) == (self.name is None):
+            raise ValueError("give either product_id (a listed product) or name and unit (an unlisted item)")
+        if self.product_id is not None and self.unit is not None:
+            raise ValueError("a listed product takes its unit from the product list")
+        if self.name is not None and self.unit is None:
+            raise ValueError("an unlisted item needs a unit")
+        return self
+
+
+class SaleLine(_Line):
     unit_price: Annotated[Money | None, Num] = None
 
 
-class PurchaseLine(_Args):
-    product_id: uuid.UUID
-    quantity: Annotated[PositiveQuantity, Num]
-    unit_cost: Annotated[Money, Num]
+class PurchaseLine(_Line):
+    unit_cost: Annotated[Money | None, Num] = None
 
 
 class RecordSaleArgs(_Args):
@@ -178,7 +196,27 @@ _PAYMENT = {
     "enum": ["cash", "qr_wallet", "bank", "other"],
     "description": "How it was paid. qr_wallet = eSewa/Khalti/Fonepay QR. Default cash.",
 }
-_PRODUCT_ID = {"type": "string", "description": "product_id exactly as returned by find_products."}
+_PRODUCT_ID = {
+    "type": "string",
+    "description": "product_id exactly as returned by find_products. Leave out for an item not in the list.",
+}
+_ITEM_NAME = {
+    "type": "string",
+    "description": (
+        "Only for an item find_products didn't find: its name, written the way the user reads (Devanagari for "
+        "Nepali words: चामल, not chamal). It is recorded without stock."
+    ),
+}
+_ITEM_UNIT = {
+    "type": "string",
+    "enum": ["pcs", "kg", "g", "ltr", "ml", "packet", "box", "plate", "service"],
+    "description": "Only with name: the unit the quantity is in.",
+}
+_LINE_TOTAL = {
+    "type": "number",
+    "description": "The total for this line when the user said one amount for all of it, e.g. '5 kg for 1000' "
+    "→ quantity 5, line_total 1000. Use instead of the per-unit price.",
+}
 
 DEFINITIONS: dict[str, dict[str, Any]] = {
     "find_products": {
@@ -223,8 +261,10 @@ DEFINITIONS: dict[str, dict[str, Any]] = {
     },
     "record_sale": {
         "description": (
-            "PROPOSE a sale (nothing is saved until the user taps Confirm). Leave unit_price out to use the "
-            "product's usual price; include it only if the user said a price."
+            "PROPOSE a sale (nothing is saved until the user taps Confirm). Put every item the user sold in "
+            "this message into one call. For a listed product leave the price out to use its usual price; "
+            "include unit_price or line_total only if the user said a price. Items not in the product list "
+            "go in with name + unit + a price."
         ),
         "parameters": {
             "type": "object",
@@ -235,10 +275,13 @@ DEFINITIONS: dict[str, dict[str, Any]] = {
                         "type": "object",
                         "properties": {
                             "product_id": _PRODUCT_ID,
+                            "name": _ITEM_NAME,
+                            "unit": _ITEM_UNIT,
                             "quantity": {"type": "number"},
-                            "unit_price": {"type": "number", "description": "Only if the user stated a price."},
+                            "unit_price": {"type": "number", "description": "Price per unit, if the user said it."},
+                            "line_total": _LINE_TOTAL,
                         },
-                        "required": ["product_id", "quantity"],
+                        "required": ["quantity"],
                     },
                 },
                 "payment_method": _PAYMENT,
@@ -250,7 +293,10 @@ DEFINITIONS: dict[str, dict[str, Any]] = {
         },
     },
     "record_purchase": {
-        "description": "PROPOSE a stock purchase from a supplier (adds stock and records money out). Needs the cost per unit.",
+        "description": (
+            "PROPOSE a stock purchase from a supplier (adds stock and records money out). Needs the cost: per "
+            "unit (unit_cost) or for the whole line (line_total). Put every item bought into one call."
+        ),
         "parameters": {
             "type": "object",
             "properties": {
@@ -260,10 +306,13 @@ DEFINITIONS: dict[str, dict[str, Any]] = {
                         "type": "object",
                         "properties": {
                             "product_id": _PRODUCT_ID,
+                            "name": _ITEM_NAME,
+                            "unit": _ITEM_UNIT,
                             "quantity": {"type": "number"},
                             "unit_cost": {"type": "number", "description": "Price paid per unit."},
+                            "line_total": _LINE_TOTAL,
                         },
-                        "required": ["product_id", "quantity", "unit_cost"],
+                        "required": ["quantity"],
                     },
                 },
                 "payment_method": _PAYMENT,
@@ -274,7 +323,7 @@ DEFINITIONS: dict[str, dict[str, Any]] = {
         },
     },
     "record_expense": {
-        "description": "PROPOSE an expense (money spent that isn't stock).",
+        "description": "PROPOSE one expense (money spent that isn't stock). For several expenses, call it once for each.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -322,7 +371,7 @@ DEFINITIONS: dict[str, dict[str, Any]] = {
         },
     },
     "add_product": {
-        "description": "PROPOSE adding a new product to the shop's list.",
+        "description": "PROPOSE adding one new product to the shop's list. For several products, call it once for each.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -518,42 +567,86 @@ def _validated(model: type[BaseModel], data: dict[str, Any]) -> BaseModel:
         raise ToolFailure("invalid_arguments", _validation_message(exc)) from None
 
 
-async def propose_sale(ctx: ToolContext, args: RecordSaleArgs) -> Proposal:
-    lines = []
-    subtotal = ZERO
-    for line in args.items:
+CENT = Decimal("0.01")
+
+
+def _price_from_total(line_total: Decimal, quantity: Decimal) -> tuple[Decimal, Decimal]:
+    """Per-unit price for "5 kg for 1000". Totals are rounded to paisa, so when
+    the division isn't exact (7 for 1500) the price is rounded up and the
+    extra paisa is returned, to be taken off as a discount."""
+    price = (line_total / quantity).quantize(CENT, rounding="ROUND_CEILING")
+    return price, (price * quantity).quantize(CENT) - line_total
+
+
+async def _line_view(
+    ctx: ToolContext, line: _Line, stated_price: Decimal | None, kind: Literal["sale", "purchase"]
+) -> tuple[dict[str, Any], dict[str, Any], Decimal]:
+    """(item for the transaction, line for the preview, extra paisa from rounding)."""
+    extra = ZERO
+    if line.line_total is not None:
+        if stated_price is not None:
+            raise ToolFailure("invalid_arguments", "Give either a per-unit price or line_total, not both.")
+        stated_price, extra = _price_from_total(line.line_total, line.quantity)
+        if extra and kind == "purchase":
+            raise ToolFailure(
+                "price_not_exact",
+                f"{line.line_total} for {_qty(line.quantity)} isn't an exact price per unit; ask the cost per unit.",
+            )
+    if line.product_id is None:
+        if stated_price is None:
+            raise ToolFailure("price_required", f"Ask the user the price of '{line.name}'.")
+        item = {"name": line.name, "unit": line.unit, "quantity": str(line.quantity), "unit_price": str(stated_price)}
+        shown = {
+            "product_id": None,
+            "name": line.name,
+            "name_ne": None,
+            "unit": line.unit,
+            "unlisted": True,
+            "usual_price": None,
+            "on_hand": None,
+            "short_of_stock": False,
+        }
+        price = stated_price
+    else:
         product = await _product(ctx, line.product_id)
-        price = line.unit_price if line.unit_price is not None else product.selling_price
+        usual = product.selling_price if kind == "sale" else product.purchase_price
+        price = stated_price if stated_price is not None else usual
         if price is None:
-            raise ToolFailure("price_required", f"'{product.name}' has no selling price; ask the user the price.")
-        total = (price * line.quantity).quantize(Decimal("0.01"))
-        subtotal += total
-        short = product.track_stock and product.quantity_on_hand < line.quantity
-        lines.append(
-            {
-                "product_id": str(product.id),
-                "name": product.name,
-                "name_ne": product.name_ne,
-                "unit": product.unit,
-                "quantity": _qty(line.quantity),
-                "unit_price": _money(price),
-                # Shown when the user named a price different from the usual one —
-                # a mis-heard number is easy to spot.
-                "usual_price": _money(product.selling_price) if price != product.selling_price else None,
-                "line_total": _money(total),
-                "on_hand": _qty(product.quantity_on_hand) if product.track_stock else None,
-                "short_of_stock": short,
-            }
-        )
-    discount = args.discount or ZERO
+            word = "selling price" if kind == "sale" else "purchase cost"
+            raise ToolFailure("price_required", f"'{product.name}' has no {word}; ask the user the price.")
+        item = {"product_id": str(product.id), "quantity": str(line.quantity), "unit_price": str(price)}
+        shown = {
+            "product_id": str(product.id),
+            "name": product.name,
+            "name_ne": product.name_ne,
+            "unit": product.unit,
+            "unlisted": False,
+            # Shown when the user named a price different from the usual one —
+            # a mis-heard number is easy to spot.
+            "usual_price": _money(product.selling_price) if kind == "sale" and price != product.selling_price else None,
+            "on_hand": _qty(product.quantity_on_hand) if product.track_stock else None,
+            "short_of_stock": kind == "sale" and product.track_stock and product.quantity_on_hand < line.quantity,
+        }
+    total = (price * line.quantity).quantize(CENT)
+    shown |= {"quantity": _qty(line.quantity), "unit_price": _money(price), "line_total": _money(total)}
+    return item, shown, extra
+
+
+async def propose_sale(ctx: ToolContext, args: RecordSaleArgs) -> Proposal:
+    items, lines = [], []
+    subtotal = rounding = ZERO
+    for line in args.items:
+        item, shown, extra = await _line_view(ctx, line, line.unit_price, "sale")
+        items.append(item)
+        lines.append(shown)
+        subtotal += Decimal(shown["line_total"])
+        rounding += extra
+    discount = (args.discount or ZERO) + rounding
     if discount > subtotal:
         raise ToolFailure("invalid_arguments", "The discount is more than the sale total.")
     data = {
         "type": "sale",
-        "items": [
-            {"product_id": str(line.product_id), "quantity": str(line.quantity), "unit_price": shown["unit_price"]}
-            for line, shown in zip(args.items, lines, strict=True)
-        ],
+        "items": items,
         "payment_method": args.payment_method,
         "party_name": args.customer_name,
         "discount": str(discount) if discount else None,
@@ -576,32 +669,18 @@ async def propose_sale(ctx: ToolContext, args: RecordSaleArgs) -> Proposal:
 
 
 async def propose_purchase(ctx: ToolContext, args: RecordPurchaseArgs) -> Proposal:
-    lines = []
+    items, lines = [], []
     subtotal = ZERO
     for line in args.items:
-        product = await _product(ctx, line.product_id)
-        total = (line.unit_cost * line.quantity).quantize(Decimal("0.01"))
-        subtotal += total
-        lines.append(
-            {
-                "product_id": str(product.id),
-                "name": product.name,
-                "name_ne": product.name_ne,
-                "unit": product.unit,
-                "quantity": _qty(line.quantity),
-                "unit_price": _money(line.unit_cost),
-                "usual_price": None,
-                "line_total": _money(total),
-                "on_hand": _qty(product.quantity_on_hand) if product.track_stock else None,
-                "short_of_stock": False,
-            }
-        )
+        if line.unit_cost is None and line.line_total is None:
+            raise ToolFailure("price_required", "A purchase needs what was paid: ask the cost.")
+        item, shown, _ = await _line_view(ctx, line, line.unit_cost, "purchase")
+        items.append(item)
+        lines.append(shown)
+        subtotal += Decimal(shown["line_total"])
     data = {
         "type": "purchase",
-        "items": [
-            {"product_id": str(line.product_id), "quantity": str(line.quantity), "unit_price": str(line.unit_cost)}
-            for line in args.items
-        ],
+        "items": items,
         "payment_method": args.payment_method,
         "party_name": args.supplier_name,
     }

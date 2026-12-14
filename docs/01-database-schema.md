@@ -205,7 +205,7 @@ Refinements to the design above, decided in Phase 5 (D19–D22 in `05-open-quest
 #### As implemented (migration 0006)
 - Each table carries `business_id` **and** `user_id`; RLS shows rows only to the user who chatted, while they're still a member. Composite foreign keys keep messages and proposals in the same business and user as their conversation.
 - `assistant_messages` has `seq` (ordering), `guarded` (the reply quoted a figure no tool returned and was replaced) and no `stt_*` columns yet (voice is Phase 7). It can't be edited; there's no delete grant.
-- `pending_actions.tool_name` is one of the six write tools; `result_type` / `result_id` point at the transaction or product a confirm created. A trigger allows only one change — pending → confirmed / cancelled — and never to the arguments or preview, for every role. A partial unique index keeps one live proposal per conversation. Expiry is read from `expires_at` (10 minutes).
+- `pending_actions.tool_name` is one of the six write tools; `result_type` / `result_id` point at the transaction or product a confirm created. A trigger allows only one change — pending → confirmed / cancelled — and never to the arguments or preview, for every role. Migration 0007 dropped the one-live-proposal index: a message may prepare several; the service cancels earlier unconfirmed ones when a new message prepares any. Expiry is read from `expires_at` (10 minutes).
 - `assistant_messages_today(business_id)` (security definer) counts the whole business's messages since Nepal midnight for the daily cap — RLS alone would only count the caller's own.
 - Confirmed records link back through the idempotency key (= the action id) and `created_via = 'assistant_text'`; `audit_log.channel` says `assistant_text`.
 

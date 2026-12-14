@@ -33,13 +33,20 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.ai import tools
 from app.ai.llm import LLMClient, LLMError, LLMNotConfigured, LLMRateLimited, ToolCall
+from app.ai.stt import BadAudio, Transcriber, check_wav
 from app.ai.numbers import unsupported_figures
 from app.ai.prompt import system_prompt, today_line
 from app.core.errors import http_error_from_db
 from app.core.security import AuthenticatedUser
 from app.database.dependencies import user_session
 from app.models import AssistantConversation, AssistantMessage, Business, PendingAction, User
-from app.schemas.assistant import AssistantMessageIn, AssistantReply, AssistantStatus, PendingActionOut
+from app.schemas.assistant import (
+    AssistantMessageIn,
+    AssistantReply,
+    AssistantStatus,
+    PendingActionOut,
+    TranscriptOut,
+)
 from app.schemas.identity import Role
 from app.services.bookkeeping import nepal_today
 from app.services.identity import get_role
@@ -50,6 +57,7 @@ MAX_ROUNDS = 5
 CONTEXT_MESSAGES = 12
 CONVERSATION_IDLE = timedelta(minutes=30)
 MAX_TOOL_RESULT_CHARS = 6000
+MAX_PROPOSALS = 10  # records one message may prepare
 
 FALLBACK = {
     "ne": {
@@ -133,12 +141,16 @@ async def _history(db: AsyncSession, conversation_id: uuid.UUID) -> list[dict[st
     return [{"role": role, "content": content} for role, content in reversed(rows)]
 
 
-async def _live_action(db: AsyncSession, conversation_id: uuid.UUID) -> PendingAction | None:
-    return await db.scalar(
-        select(PendingAction).where(
-            PendingAction.conversation_id == conversation_id,
-            PendingAction.status == "pending",
-            PendingAction.expires_at > _now(),
+async def _live_actions(db: AsyncSession, conversation_id: uuid.UUID) -> list[PendingAction]:
+    return list(
+        await db.scalars(
+            select(PendingAction)
+            .where(
+                PendingAction.conversation_id == conversation_id,
+                PendingAction.status == "pending",
+                PendingAction.expires_at > _now(),
+            )
+            .order_by(PendingAction.created_at, PendingAction.id)
         )
     )
 
@@ -178,23 +190,33 @@ async def _run_tool(
     role: Role,
     conversation_id: uuid.UUID,
     call: ToolCall,
-) -> tuple[dict[str, Any], dict[str, Any] | None, PendingAction | None]:
-    """Returns (result for the model, card for the app, new proposal)."""
+    replace_earlier: bool,
+) -> tuple[dict[str, Any], dict[str, Any] | None, PendingAction | None, list[uuid.UUID]]:
+    """Returns (result for the model, card for the app, new proposal, proposals it replaced).
+
+    The first proposal of a message cancels the unconfirmed ones from earlier
+    messages, so a correction ("no, 6") can't leave both versions open; the
+    records one message prepares ("400 for snacks and 5000 for the table")
+    stay side by side."""
     try:
         args = tools.parse_args(call.name, role, call.arguments)
         async with user_session(factory, user) as db:
             ctx = tools.ToolContext(db, user, business_id, role)
             if call.name in tools.READERS:
                 result = await tools.READERS[call.name](ctx, args)
-                return result, _card(call.name, result), None
+                return result, _card(call.name, result), None, []
 
             proposal = await tools.PROPOSERS[call.name](ctx, args)
-            # One live proposal per conversation: a correction replaces it.
-            await db.execute(
-                update(PendingAction)
-                .where(PendingAction.conversation_id == conversation_id, PendingAction.status == "pending")
-                .values(status="cancelled", decided_at=func.now())
-            )
+            replaced: list[uuid.UUID] = []
+            if replace_earlier:
+                replaced = list(
+                    await db.scalars(
+                        update(PendingAction)
+                        .where(PendingAction.conversation_id == conversation_id, PendingAction.status == "pending")
+                        .values(status="cancelled", decided_at=func.now())
+                        .returning(PendingAction.id)
+                    )
+                )
             action = await db.scalar(
                 insert(PendingAction)
                 .values(
@@ -212,16 +234,18 @@ async def _run_tool(
                 {
                     "status": "prepared_not_saved",
                     "preview": proposal.preview,
-                    "next_step": "Tell the user to check the card and tap Confirm. Nothing is saved until then.",
+                    "next_step": "Prepare any other records the user asked for in this message, then tell the "
+                    "user to check the cards and tap Confirm. Nothing is saved until then.",
                 },
                 None,
                 action,
+                replaced,
             )
     except tools.ToolFailure as failure:
-        return {"error": failure.code, "message": failure.message}, None, None
+        return {"error": failure.code, "message": failure.message}, None, None, []
     except HTTPException as exc:
         failure = tools._http_failure(exc)
-        return {"error": failure.code, "message": failure.message}, None, None
+        return {"error": failure.code, "message": failure.message}, None, None, []
 
 
 def _tool_message(call: ToolCall, result: dict[str, Any]) -> dict[str, Any]:
@@ -264,7 +288,7 @@ async def send_message(
         business = (await db.execute(select(Business.name, Business.name_ne).where(Business.id == business_id))).one()
         conversation_id = await _conversation(db, user, business_id, data.conversation_id)
         history = await _history(db, conversation_id)
-        live = await _live_action(db, conversation_id)
+        live = await _live_actions(db, conversation_id)
         await db.execute(
             insert(AssistantMessage).values(
                 conversation_id=conversation_id,
@@ -272,6 +296,7 @@ async def send_message(
                 user_id=user.id,
                 role="user",
                 content=data.text,
+                input_mode=data.input_mode,
             )
         )
         await db.execute(
@@ -289,7 +314,7 @@ async def send_message(
                 language=language,
                 role=role,
                 today=today,
-                pending={"tool": live.tool_name, "preview": live.preview} if live else None,
+                pending=[{"tool": action.tool_name, "preview": action.preview} for action in live],
             ),
         },
         *history,
@@ -300,7 +325,8 @@ async def send_message(
     sources: list[Any] = [data.text, today_line(today)]
     cards: list[dict[str, Any]] = []
     tool_rows: list[dict[str, Any]] = []
-    proposal: PendingAction | None = None
+    proposals: list[PendingAction] = []
+    replaced: list[uuid.UUID] = []
     usage: dict[str, int] = {}
     final: str | None = None
 
@@ -332,16 +358,26 @@ async def send_message(
 
         messages.append(reply.raw_message)
         for call in reply.tool_calls:
-            result, card, action = await _run_tool(factory, user, business_id, role, conversation_id, call)
+            if call.name in tools.PROPOSERS and len(proposals) >= MAX_PROPOSALS:
+                result: dict[str, Any] = {
+                    "error": "too_many_records",
+                    "message": f"At most {MAX_PROPOSALS} records per message; ask the user to send the rest next.",
+                }
+                card = action = None
+            else:
+                result, card, action, cancelled = await _run_tool(
+                    factory, user, business_id, role, conversation_id, call, replace_earlier=not proposals
+                )
+                replaced += cancelled
             messages.append(_tool_message(call, result))
             sources.append(result)
             if card:
                 cards.append(card)
             if action is not None:
-                proposal = action
+                proposals.append(action)
             tool_rows.append({"tool_name": call.name[:60], "tool_args": _safe_json(call.arguments), "tool_result": result})
 
-    if proposal is not None:
+    if proposals:
         # Product look-ups made while preparing a record would only clutter it.
         cards = [card for card in cards if card["type"] != "products" or card.get("low_stock")]
 
@@ -352,7 +388,7 @@ async def send_message(
         final = None
     if not final:
         text = FALLBACK[language if language in FALLBACK else "ne"]
-        final = text["action"] if proposal else text["cards"] if cards else text["none"]
+        final = text["action"] if proposals else text["cards"] if cards else text["none"]
 
     async with user_session(factory, user) as db:
         for row in tool_rows:
@@ -391,9 +427,60 @@ async def send_message(
         text=final,
         guarded=guarded,
         cards=cards,
-        pending_action=_action_out(proposal) if proposal else None,
+        pending_actions=[_action_out(action) for action in proposals],
+        replaced_action_ids=replaced,
         remaining_today=max(daily_limit - used - 1, 0),
     )
+
+
+# ── voice ────────────────────────────────────────────────────────────
+
+
+async def transcribe(
+    factory: async_sessionmaker[AsyncSession],
+    transcriber_factory: Callable[[], Transcriber],
+    daily_limit: int,
+    max_seconds: float,
+    user: AuthenticatedUser,
+    business_id: uuid.UUID,
+    audio: bytes,
+) -> TranscriptOut:
+    """Recording in, transcript out. Nothing is stored: the user sees the
+    transcript, may edit it, and sends it as an ordinary message — which is
+    what counts towards the daily cap."""
+    try:
+        transcriber = transcriber_factory()
+    except LLMNotConfigured:
+        raise _error(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "assistant_not_configured", "The assistant isn't set up yet"
+        ) from None
+    async with user_session(factory, user) as db:
+        await get_role(db, user, business_id)
+        if await _used_today(db, business_id) >= daily_limit:
+            raise _error(
+                status.HTTP_429_TOO_MANY_REQUESTS,
+                "assistant_limit_reached",
+                "Today's assistant messages are used up; the buttons still work",
+            )
+        language = (await db.scalar(select(User.preferred_language).where(User.id == user.id))) or "ne"
+    try:
+        info = check_wav(audio, max_seconds)
+    except BadAudio as bad:
+        raise _error(status.HTTP_422_UNPROCESSABLE_CONTENT, bad.code, bad.message) from None
+    try:
+        text = await transcriber.transcribe(audio, language)
+    except LLMRateLimited:
+        raise _error(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "assistant_busy", "The assistant is busy right now; try again in a minute"
+        ) from None
+    except LLMNotConfigured:
+        raise _error(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "assistant_not_configured", "The assistant isn't set up yet"
+        ) from None
+    except LLMError as exc:
+        logger.warning("transcription failed: %s", exc)
+        raise _error(status.HTTP_502_BAD_GATEWAY, "transcription_failed", "Couldn't make out the recording; try again") from None
+    return TranscriptOut(text=text[:1000], seconds=info.seconds)
 
 
 def _safe_json(raw: str) -> Any:

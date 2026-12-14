@@ -1,6 +1,6 @@
 # 04 — Roadmap, PWA Approach, and Risks
 
-**Status:** Phases 0–6 built. Still open: Phase 3's shopkeeper usability check; Phase 5's test print on the printer you actually use; Phase 6's evaluation with a real (free-tier) model key — accuracy on Nepali and Romanised commands, and asking instead of guessing. Phase 7 (voice) is next.
+**Status:** Phases 0–6 built. Still open: Phase 3's shopkeeper usability check; Phase 5's test print on the printer you actually use; Phase 6's evaluation with a real (free-tier) model key — accuracy on Nepali and Romanised commands, and asking instead of guessing; Phase 7's voice evaluation on real Nepali recordings from a mid-range Android phone over 4G (built first by decision D30). Phase 8 (PWA & deployment) is next.
 
 ---
 

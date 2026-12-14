@@ -360,7 +360,9 @@ export type AssistantCard =
   | { type: "transactions"; transactions: AssistantTransaction[] };
 
 export interface PreviewLine {
-  product_id: string;
+  /** null for an item not in the product list (recorded without stock). */
+  product_id: string | null;
+  unlisted?: boolean;
   name: string;
   name_ne: string | null;
   unit: Unit;
@@ -433,8 +435,17 @@ export interface AssistantReply {
   text: string;
   guarded: boolean;
   cards: AssistantCard[];
-  pending_action: PendingAction | null;
+  /** Records this message prepared, each waiting for Confirm. */
+  pending_actions: PendingAction[];
+  /** Unconfirmed records from earlier messages that these replaced. */
+  replaced_action_ids: string[];
   remaining_today: number;
+}
+
+/** Voice: what was heard (empty when nothing was). Not stored. */
+export interface Transcript {
+  text: string;
+  seconds: number;
 }
 
 export interface AssistantStatus {

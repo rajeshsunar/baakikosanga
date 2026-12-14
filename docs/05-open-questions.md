@@ -35,6 +35,10 @@ Each one has a **recommended default**, so work isn't blocked — but none of th
 | D23 | Q16 — reply script | **Default taken:** replies follow the user's language setting; Nepali in Devanagari even for Romanised input |
 | D24 | Q18 — staff and the assistant | **Default taken:** staff can record sales and expenses through the assistant; purchases, other income, stock changes and new products are owner-only |
 | D25 | Q19 — cost ceiling | **Default taken:** 200 assistant messages per business per Nepal day (`ASSISTANT_DAILY_LIMIT`) |
+| D27 | Voice to text | **Gemini, same free key** (D26): the app records 16 kHz mono WAV in the browser; the backend sends it to the model as audio and returns a transcript. Switchable with `STT_MODEL`. Free-tier audio may be used by Google |
+| D28 | Spoken replies | **The phone's own text-to-speech** (free). A play button only when the phone has a voice for the language (no Hindi stand-in for Nepali); replies to spoken messages are spoken automatically |
+| D29 | Q17 — voice recordings | **Default taken:** audio is never stored or logged; only the transcript, as an ordinary message marked `voice` |
+| D30 | Q20 — speech evaluation | **Build first, measure before real customers:** the owner records Nepali clips later; Phase 7's exit bar is measured on them |
 | D26 | Assistant provider | **Free tier only** (no budget): any OpenAI-compatible provider with tool calling, set in `backend/.env` — Gemini (default address) or Groq. Free-tier data may be used by the provider; revisit before real customers |
 
 ---
@@ -135,7 +139,7 @@ Many shops print on **58 mm or 80 mm thermal receipt printers**, not A4. The lay
 If a user types *"aaja ko sales kati bhayo"*, should the reply be Devanagari (*आजको बिक्री…*) or Romanised?
 **Default:** Devanagari, following the user's language setting.
 
-### Q17. Store voice recordings?
+### Q17. Store voice recordings? — ✅ decided (D29): default
 Keeping some audio (with consent) would help measure and improve Nepali recognition. It's also personal data.
 **Default:** don't store audio; store transcripts and confidence only.
 
@@ -145,7 +149,7 @@ Keeping some audio (with consent) would help measure and improve Nepali recognit
 ### Q19. Assistant cost ceiling — ✅ decided (D25): default
 **Default:** a per-business daily message cap (e.g. 200) until real usage data exists.
 
-### Q20. STT/TTS early evaluation
+### Q20. STT/TTS early evaluation — ✅ decided (D30): build first, record and measure later
 `04-roadmap-and-risks.md` recommends recording and testing Nepali speech during Phases 3–4 to retire the biggest risk early.
 **Default:** do it, as a side task, if you approve.
 
