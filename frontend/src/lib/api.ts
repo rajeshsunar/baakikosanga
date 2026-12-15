@@ -4,6 +4,8 @@
  * so it must never touch secret keys.
  */
 
+import { offlineStore } from "@/lib/offline";
+
 export const API_URL =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "http://localhost:8000";
 
@@ -62,15 +64,38 @@ export async function apiRequest<T>(
   if (blob !== undefined) headers["Content-Type"] = blob.type || "application/octet-stream";
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  const response = await fetch(`${API_URL}${path}`, {
-    method,
-    headers,
-    body: blob ?? (body === undefined ? undefined : JSON.stringify(body)),
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${path}`, {
+      method,
+      headers,
+      body: blob ?? (body === undefined ? undefined : JSON.stringify(body)),
+    });
+  } catch {
+    // No network (and, for reads, no saved copy). Saves are never queued:
+    // say plainly that nothing was saved.
+    offlineStore.failed();
+    throw offlineError(method !== "GET");
+  }
+  const savedAt = response.headers.get("X-Baaki-Cached-At");
+  if (savedAt && response.headers.get("X-Baaki-From-Cache")) offlineStore.stale(Number(savedAt));
+  else offlineStore.fresh();
   if (!response.ok) throw await toApiError(response);
   if (response.status === 204) return undefined as T;
   if (responseType === "blob") return (await response.blob()) as T;
   return (await response.json()) as T;
+}
+
+function offlineError(write: boolean): ApiError {
+  const english = typeof document !== "undefined" && document.documentElement.lang === "en";
+  const message = write
+    ? english
+      ? "You're offline — this was not saved. Try again when you're connected."
+      : "इन्टरनेट छैन — यो सेभ भएन। इन्टरनेट आएपछि फेरि गर्नुहोस्।"
+    : english
+      ? "You're offline and this hasn't been opened before."
+      : "इन्टरनेट छैन, र यो पहिले खोलिएको थिएन।";
+  return new ApiError(0, message, "offline");
 }
 
 /** Unauthenticated GET (health checks). */

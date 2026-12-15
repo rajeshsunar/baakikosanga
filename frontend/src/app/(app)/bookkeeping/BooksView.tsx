@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowDownLeft, BookOpen, ChevronLeft, ChevronRight, PackagePlus, ShoppingCart, Wallet, type LucideIcon } from "lucide-react";
+import { ArrowDownLeft, BookOpen, ChevronLeft, ChevronRight, Download, PackagePlus, ShoppingCart, Wallet, type LucideIcon } from "lucide-react";
 import { TransactionRow } from "@/components/bookkeeping/TransactionRow";
 import { Alert } from "@/components/ui/Alert";
+import { Button } from "@/components/ui/Button";
 import { LabelText } from "@/components/ui/LabelText";
 import { Chip } from "@/components/ui/Chip";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -41,9 +42,11 @@ function NewButton({ href, icon: Icon, label, tone }: { href: string; icon: Luci
 }
 
 export function BooksView() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const api = useApi();
   const { base, isOwner } = useBusiness();
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
   const today = nepalToday();
   const thisMonth = toBS(today)!;
 
@@ -85,6 +88,26 @@ export function BooksView() {
       current = false;
     };
   }, [api, summaryPath, fetchRows, view]);
+
+  /** The month's transactions as a CSV file for the accountant (owner only). */
+  async function downloadCsv() {
+    setExporting(true);
+    setExportError(null);
+    try {
+      const params = new URLSearchParams({ bs_year: String(month.year), bs_month: String(month.month), lang: language });
+      const blob = await api<Blob>(`${base}/transactions/export?${params}`, { responseType: "blob" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `hisab-${month.year}-${String(month.month).padStart(2, "0")}.csv`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (caught) {
+      setExportError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setExporting(false);
+    }
+  }
 
   async function loadMore() {
     if (!loaded?.cursor) return;
@@ -190,6 +213,17 @@ export function BooksView() {
           s && s.income !== "0.00" && <StatCard label={labels.otherIncome} value={formatNPR(s.income)} />
         )}
       </section>
+
+      {isOwner && period === "month" && (
+        <div className="flex flex-col gap-2">
+          <Button variant="secondary" onClick={() => void downloadCsv()} loading={exporting}>
+            <Download aria-hidden className="size-5" />
+            {t(labels.downloadCsv)}
+          </Button>
+          <p className="text-caption text-ink-muted">{t(labels.downloadCsvNote)}</p>
+          {exportError && <Alert tone="error">{exportError}</Alert>}
+        </div>
+      )}
 
       {period === "month" && activeDays.length > 0 && (
         <section className="rounded-card bg-surface" aria-labelledby="daily">

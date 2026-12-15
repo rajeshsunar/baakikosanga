@@ -4,7 +4,15 @@ from fastapi import APIRouter, status
 
 from app.core.security import CurrentUser
 from app.database.dependencies import UserDB
-from app.schemas.identity import BusinessCreate, BusinessOut, BusinessUpdate, MemberAdd, MemberOut, MemberUpdate
+from app.schemas.identity import (
+    BusinessCreate,
+    BusinessOut,
+    BusinessUpdate,
+    InviteOut,
+    MemberAdd,
+    MemberOut,
+    MemberUpdate,
+)
 from app.services import identity
 
 router = APIRouter(prefix="/businesses", tags=["businesses"])
@@ -33,10 +41,24 @@ async def list_members(business_id: uuid.UUID, user: CurrentUser, db: UserDB) ->
     return await identity.list_members(db, user, business_id)
 
 
-@router.post("/{business_id}/members", response_model=MemberOut, status_code=status.HTTP_201_CREATED)
-async def add_member(business_id: uuid.UUID, data: MemberAdd, user: CurrentUser, db: UserDB) -> MemberOut:
-    """Owner only. Adds an already-registered account as staff."""
+@router.post("/{business_id}/members", response_model=MemberOut | InviteOut, status_code=status.HTTP_201_CREATED)
+async def add_member(business_id: uuid.UUID, data: MemberAdd, user: CurrentUser, db: UserDB) -> MemberOut | InviteOut:
+    """Owner only. An existing account becomes staff at once (a member is
+    returned); an email with no account yet gets an invite (status "invited")
+    and joins as staff the first time it signs in."""
     return await identity.add_staff_member(db, user, business_id, data.email)
+
+
+@router.get("/{business_id}/invites", response_model=list[InviteOut])
+async def list_invites(business_id: uuid.UUID, user: CurrentUser, db: UserDB) -> list[InviteOut]:
+    """Owner only. Staff added by email who haven't signed up yet."""
+    return await identity.list_invites(db, user, business_id)
+
+
+@router.delete("/{business_id}/invites/{invite_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def cancel_invite(business_id: uuid.UUID, invite_id: uuid.UUID, user: CurrentUser, db: UserDB) -> None:
+    """Owner only."""
+    await identity.cancel_invite(db, user, business_id, invite_id)
 
 
 @router.patch("/{business_id}/members/{member_user_id}", response_model=MemberOut)

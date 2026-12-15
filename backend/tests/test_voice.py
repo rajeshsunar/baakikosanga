@@ -98,3 +98,21 @@ def test_uses_the_text_model_unless_a_speech_model_is_set() -> None:
     assert transcriber_from_settings(S())._client._model == "text-model"  # type: ignore[attr-defined]
     S.stt_model = "audio-model"
     assert transcriber_from_settings(S())._client._model == "audio-model"  # type: ignore[attr-defined]
+
+
+def test_rate_limiter_allows_a_burst_then_refuses_until_the_window_passes(monkeypatch: pytest.MonkeyPatch) -> None:
+    from fastapi import HTTPException
+
+    from app.core import ratelimit
+
+    clock = [100.0]
+    monkeypatch.setattr(ratelimit.time, "monotonic", lambda: clock[0])
+    limiter = ratelimit.RateLimiter(limit=3, window_seconds=60)
+    for _ in range(3):
+        limiter.check("u1")
+    with pytest.raises(HTTPException) as refused:
+        limiter.check("u1")
+    assert refused.value.status_code == 429 and refused.value.headers["Retry-After"] == "61"
+    limiter.check("u2")  # other users unaffected
+    clock[0] += 60
+    limiter.check("u1")  # window passed

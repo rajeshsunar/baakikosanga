@@ -72,8 +72,16 @@ class SupabaseUser:
         return {"Authorization": f"Bearer {self.token}"}
 
 
-def _create_user(label: str) -> SupabaseUser:
-    email = f"baaki-test-{label}-{uuid.uuid4().hex[:8]}@example.com"
+def fresh_email(label: str) -> str:
+    return f"baaki-test-{label}-{uuid.uuid4().hex[:8]}@example.com"
+
+
+def delete_user(user: SupabaseUser) -> None:
+    _supabase("DELETE", f"/auth/v1/admin/users/{user.id}", SERVICE_KEY)
+
+
+def _create_user(label: str, email: str | None = None) -> SupabaseUser:
+    email = email or fresh_email(label)
     created = _supabase(
         "POST", "/auth/v1/admin/users", SERVICE_KEY, {"email": email, "password": PASSWORD, "email_confirm": True}
     )
@@ -143,7 +151,7 @@ def client() -> Iterator[TestClient]:
 def businesses(client: TestClient, users: dict[str, SupabaseUser]) -> dict[str, str]:
     ids = {}
     for label, name in (("owner_a", "A Kirana Pasal"), ("owner_b", "B Grocery")):
-        response = client.post("/businesses", json={"name": name}, headers=users[label].headers)
+        response = client.post("/businesses", json={"name": name, "phone": "9800000000"}, headers=users[label].headers)
         assert response.status_code == 201, response.text
         ids[label] = response.json()["id"]
     return ids

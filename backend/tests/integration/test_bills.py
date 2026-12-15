@@ -49,7 +49,7 @@ def shop(client: TestClient, users: dict[str, SupabaseUser], businesses: dict[st
     url = f"/businesses/{businesses['owner_a']}"
     updated = client.patch(
         url,
-        json={"pan_number": SELLER_PAN, "name_ne": "ए किराना पसल", "address": "Baneshwor, Kathmandu", "phone": "014000000"},
+        json={"pan_number": SELLER_PAN, "name_ne": "ए किराना पसल", "address": "Baneshwor, Kathmandu", "phone": "9814000000"},
         headers=a.headers,
     )
     assert updated.status_code == 200, updated.text

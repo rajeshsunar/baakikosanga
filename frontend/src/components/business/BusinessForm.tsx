@@ -46,8 +46,10 @@ function validate(values: Values, t: Translate): Partial<Record<keyof Values, st
     errors.pan_number = t({ ne: "प्यान ९ अंकको हुन्छ", en: "PAN must be exactly 9 digits" });
   }
   const phoneDigits = values.phone.replace(/[\s-]/g, "");
-  if (phoneDigits && !/^\+?[0-9]{7,15}$/.test(phoneDigits)) {
-    errors.phone = t({ ne: "७–१५ अंकको नम्बर", en: "7–15 digits" });
+  if (!phoneDigits) {
+    errors.phone = t({ ne: "फोन नम्बर चाहिन्छ", en: "Phone number is required" });
+  } else if (!/^[0-9]{10}$/.test(phoneDigits)) {
+    errors.phone = t({ ne: "फोन नम्बर ठ्याक्कै १० अंकको हुनुपर्छ", en: "Phone number must be exactly 10 digits" });
   }
   return errors;
 }
@@ -159,12 +161,15 @@ export function BusinessForm({ business, readOnly = false, submitLabel, onSubmit
         <TextField
           label={labels.phone}
           type="tel"
-          inputMode="tel"
-          autoComplete="tel"
+          inputMode="numeric"
+          autoComplete="tel-national"
+          placeholder="98XXXXXXXX"
           value={values.phone}
-          onChange={(event) => set("phone")(event.target.value)}
+          // Digits only, at most 10.
+          onChange={(event) => set("phone")(event.target.value.replace(/[^0-9]/g, "").slice(0, 10))}
           error={errors.phone}
-          optional
+          maxLength={10}
+          required
         />
         <TextField
           label={labels.address}

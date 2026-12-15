@@ -8,7 +8,7 @@ import uuid
 from datetime import date
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Header, Query, status
+from fastapi import APIRouter, Header, Query, Response, status
 
 from app.core.security import CurrentUser
 from app.database.dependencies import UserDB
@@ -22,7 +22,7 @@ from app.schemas.bookkeeping import (
     VoidIn,
 )
 from app.schemas.dashboard import DashboardOut
-from app.services import bookkeeping, inventory
+from app.services import bookkeeping, export, inventory
 from app.services.identity import get_role
 
 router = APIRouter(prefix="/businesses/{business_id}", tags=["bookkeeping"])
@@ -77,6 +77,24 @@ async def list_transactions(
         to_date=to_date,
         limit=limit,
         cursor=cursor,
+    )
+
+
+@router.get("/transactions/export", response_class=Response)
+async def export_transactions(
+    business_id: uuid.UUID,
+    user: CurrentUser,
+    db: UserDB,
+    bs_year: Annotated[int, Query()],
+    bs_month: Annotated[int, Query(ge=1, le=12)],
+    lang: Literal["ne", "en"] = "en",
+) -> Response:
+    """Owner only: a BS month's transactions as CSV (for the accountant)."""
+    filename, body = await export.transactions_csv(db, user, business_id, bs_year, bs_month, lang)
+    return Response(
+        body,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "no-store"},
     )
 
 

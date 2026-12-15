@@ -31,6 +31,17 @@ def _normalise_phone(value: str) -> str:
 Phone = Annotated[str, AfterValidator(_normalise_phone)]
 
 
+def _ten_digit_phone(value: str) -> str:
+    digits = value.replace(" ", "").replace("-", "")
+    if len(digits) != 10 or not digits.isdigit():
+        raise ValueError("Phone must be exactly 10 digits")
+    return digits
+
+
+# The shop's phone: required, exactly 10 digits (e.g. 98XXXXXXXX).
+BusinessPhone = Annotated[str, AfterValidator(_ten_digit_phone)]
+
+
 class _Input(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -78,18 +89,18 @@ class BusinessCreate(_Input):
     name_ne: Name | None = None
     pan_number: PanNumber | None = None
     address: Address | None = None
-    phone: Phone | None = None
+    phone: BusinessPhone
     business_type: BusinessType = "other"
 
 
 class BusinessUpdate(_Patch):
-    NOT_NULLABLE: ClassVar[tuple[str, ...]] = ("name", "business_type", "default_low_stock_threshold")
+    NOT_NULLABLE: ClassVar[tuple[str, ...]] = ("name", "phone", "business_type", "default_low_stock_threshold")
 
     name: Name | None = None
     name_ne: Name | None = None
     pan_number: PanNumber | None = None
     address: Address | None = None
-    phone: Phone | None = None
+    phone: BusinessPhone | None = None
     business_type: BusinessType | None = None
     default_low_stock_threshold: Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=3)] | None = None
 
@@ -134,6 +145,17 @@ class MemberOut(BaseModel):
 
 class MemberAdd(_Input):
     email: EmailStr
+
+
+class InviteOut(BaseModel):
+    """Staff added by email who hasn't signed up yet; they join on first sign-in."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    email: str
+    invited_at: datetime = Field(validation_alias="created_at")
+    status: Literal["invited"] = "invited"
 
 
 class MemberUpdate(_Input):

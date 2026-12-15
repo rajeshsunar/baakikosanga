@@ -53,6 +53,14 @@ export interface Member {
   joined_at: string;
 }
 
+/** Staff added by email before they signed up; they join on first sign-in. */
+export interface Invite {
+  id: string;
+  email: string;
+  invited_at: string;
+  status: "invited";
+}
+
 export type BusinessInput = Partial<
   Pick<Business, "name" | "name_ne" | "pan_number" | "address" | "phone" | "business_type">
 >;

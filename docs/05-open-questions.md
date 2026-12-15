@@ -39,6 +39,11 @@ Each one has a **recommended default**, so work isn't blocked — but none of th
 | D28 | Spoken replies | **The phone's own text-to-speech** (free). A play button only when the phone has a voice for the language (no Hindi stand-in for Nepali); replies to spoken messages are spoken automatically |
 | D29 | Q17 — voice recordings | **Default taken:** audio is never stored or logged; only the transcript, as an ordinary message marked `voice` |
 | D30 | Q20 — speech evaluation | **Build first, measure before real customers:** the owner records Nepali clips later; Phase 7's exit bar is measured on them |
+| D34 | Shop phone | **Required, exactly 10 digits** (e.g. 98XXXXXXXX) when creating a business and when editing it (owner's request). Checked in the API and the form; older businesses without a phone must add one the next time they save settings |
+| D35 | Staff not yet signed up | **Invites:** the owner can add any email as staff. With no account yet it becomes a pending invite (owner can cancel); the person joins as staff on first sign-in with that email, once confirmed (migration 0008). A new user with no business first chooses **"I own a shop"** (shop form) or **"I'm staff"** (no form: shows their email to give the owner, checks every 15 s and on "Check again"), so staff never create a separate shop by mistake. Trade-off: the owner can now tell whether an email already has an account |
+| D31 | Q22 — hosting | **Free demo first:** Vercel Hobby (frontend), Render free with Docker (backend), Supabase free. Known limits: Vercel Hobby is non-commercial only; Render sleeps after 15 idle minutes (~1 min to wake); Supabase pauses after a week idle. Paid plans before real shops rely on it |
+| D32 | Q21 — offline | **Default taken:** read-only. The installed app opens offline with the last-seen pages and data, a banner with the last-updated time, and saves refused plainly. No offline queue |
+| D33 | Q24 — export | **CSV export added** (owner's request): a BS month's transactions from the Hisab screen, owner only, for the accountant |
 | D26 | Assistant provider | **Free tier only** (no budget): any OpenAI-compatible provider with tool calling, set in `backend/.env` — Gemini (default address) or Groq. Free-tier data may be used by the provider; revisit before real customers |
 
 ---
@@ -157,17 +162,17 @@ Keeping some audio (with consent) would help measure and improve Nepali recognit
 
 ## Blocks Phase 8 — PWA & deployment
 
-### Q21. Offline sales
+### Q21. Offline sales — ✅ decided (D32): default
 **Default:** no offline writes in the MVP; reads cached with a "last updated" label.
 
-### Q22. Hosting budget
+### Q22. Hosting budget — ✅ decided (D31): free demo first
 Free tiers sleep or pause (cold starts, paused DB).
 **Default:** free during development; paid always-on backend and paid database before real users.
 
 ### Q23. Data region
 **Default:** Supabase in Mumbai (closest region to Nepal).
 
-### Q24. Data export and backup
+### Q24. Data export and backup — ✅ decided (D33): CSV export
 Owners may want their records out (for an accountant).
 **Default:** CSV export of transactions — **flagged as a scope question**, since it's not one of the four features. Supabase's built-in backups cover disaster recovery.
 

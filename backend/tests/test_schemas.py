@@ -10,19 +10,19 @@ from app.schemas.identity import BusinessCreate, BusinessUpdate, MemberAdd, User
 
 @pytest.mark.parametrize("pan", ["123456789", " 987654321 "])
 def test_valid_pan(pan: str) -> None:
-    assert BusinessCreate(name="Ram Kirana", pan_number=pan).pan_number == pan.strip()
+    assert BusinessCreate(name="Ram Kirana", pan_number=pan, phone="9800000000").pan_number == pan.strip()
 
 
 @pytest.mark.parametrize("pan", ["12345678", "1234567890", "12345678A", "१२३४५६७८९"])
 def test_invalid_pan_rejected(pan: str) -> None:
     with pytest.raises(ValidationError):
-        BusinessCreate(name="Ram Kirana", pan_number=pan)
+        BusinessCreate(name="Ram Kirana", pan_number=pan, phone="9800000000")
 
 
 def test_name_required_and_trimmed() -> None:
-    assert BusinessCreate(name="  राम किराना  ").name == "राम किराना"
+    assert BusinessCreate(name="  राम किराना  ", phone="9800000000").name == "राम किराना"
     with pytest.raises(ValidationError):
-        BusinessCreate(name="   ")
+        BusinessCreate(name="   ", phone="9800000000")
 
 
 @pytest.mark.parametrize(("raw", "normalised"), [("9800000000", "9800000000"), ("+977 980-000-0000", "+9779800000000")])
@@ -39,7 +39,7 @@ def test_bad_phone_rejected(phone: str) -> None:
 def test_unknown_fields_rejected() -> None:
     # A client must not be able to smuggle in e.g. created_by or role.
     with pytest.raises(ValidationError):
-        BusinessCreate(name="Ram Kirana", created_by="someone-else")
+        BusinessCreate(name="Ram Kirana", phone="9800000000", created_by="someone-else")
     with pytest.raises(ValidationError):
         UserUpdate(role="owner")
 
@@ -71,3 +71,22 @@ def test_optional_business_fields_can_be_cleared() -> None:
 def test_preferred_language_cannot_be_cleared() -> None:
     with pytest.raises(ValidationError):
         UserUpdate(preferred_language=None)
+
+
+@pytest.mark.parametrize(("raw", "normalised"), [("9841234567", "9841234567"), ("984-123 4567", "9841234567")])
+def test_business_phone_ten_digits(raw: str, normalised: str) -> None:
+    assert BusinessCreate(name="Shop", phone=raw).phone == normalised
+
+
+@pytest.mark.parametrize("phone", ["984123456", "98412345678", "+9779841234567", "98412abc67", ""])
+def test_business_phone_must_be_ten_digits(phone: str) -> None:
+    with pytest.raises(ValidationError):
+        BusinessCreate(name="Shop", phone=phone)
+
+
+def test_business_phone_required() -> None:
+    with pytest.raises(ValidationError):
+        BusinessCreate(name="Shop")
+    with pytest.raises(ValidationError):
+        BusinessUpdate(phone=None)
+    assert BusinessUpdate(name="New name").phone is None  # leaving it out is fine

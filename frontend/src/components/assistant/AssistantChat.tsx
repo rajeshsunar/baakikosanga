@@ -65,7 +65,8 @@ type VoiceState = "idle" | "explain" | "recording" | "transcribing";
 
 function errorLabel(caught: unknown): Label | string {
   if (caught instanceof ApiError) {
-    if (caught.code === "assistant_busy") return labels.assistantBusy;
+    if (caught.code === "assistant_busy" || caught.code === "too_many_requests") return labels.assistantBusy;
+    if (caught.code === "offline") return caught.message;
     if (caught.code === "assistant_limit_reached") return labels.assistantLimit;
     if (caught.code === "assistant_failed") return labels.assistantFailed;
     if (

@@ -37,7 +37,7 @@ def test_owner_sees_own_business(client: TestClient, users: dict[str, SupabaseUs
 
 
 def test_one_business_per_user(client: TestClient, users: dict[str, SupabaseUser], businesses: dict[str, str]) -> None:
-    response = client.post("/businesses", json={"name": "Second shop"}, headers=users["owner_a"].headers)
+    response = client.post("/businesses", json={"name": "Second shop", "phone": "9800000001"}, headers=users["owner_a"].headers)
     assert response.status_code == 409
 
 
@@ -110,8 +110,9 @@ def test_staff_lifecycle(client: TestClient, users: dict[str, SupabaseUser], bus
 
     # Owner of another business can't be added as staff.
     assert client.post(f"{business_url}/members", json={"email": users["owner_b"].email}, headers=a.headers).status_code == 409
-    # Unknown email.
-    assert client.post(f"{business_url}/members", json={"email": "nobody@example.com"}, headers=a.headers).status_code == 404
+    # An email with no account yet becomes an invite (tests/integration/test_invites.py).
+    invited = client.post(f"{business_url}/members", json={"email": "nobody@example.com"}, headers=a.headers)
+    assert invited.status_code == 201 and invited.json()["status"] == "invited"
 
     added = client.post(f"{business_url}/members", json={"email": staff.email}, headers=a.headers)
     assert added.status_code == 201, added.text

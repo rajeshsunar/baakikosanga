@@ -17,11 +17,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import http_error_from_db
 from app.core.security import AuthenticatedUser
-from app.models import Business, BusinessMember, User
+from app.models import Business, BusinessMember, StaffInvite, User
 from app.schemas.identity import (
     BusinessCreate,
     BusinessOut,
     BusinessUpdate,
+    InviteOut,
     MemberOut,
     MembershipOut,
     MeOut,
@@ -67,9 +68,8 @@ async def _load_user(db: AsyncSession, user: AuthenticatedUser) -> User:
     return profile
 
 
-async def get_me(db: AsyncSession, user: AuthenticatedUser) -> MeOut:
-    profile = await _load_user(db, user)
-    row = (
+async def _membership_row(db: AsyncSession, user: AuthenticatedUser) -> Any:
+    return (
         await db.execute(
             select(Business, BusinessMember.role)
             .join(BusinessMember, BusinessMember.business_id == Business.id)
@@ -78,6 +78,16 @@ async def get_me(db: AsyncSession, user: AuthenticatedUser) -> MeOut:
             .limit(1)
         )
     ).first()
+
+
+async def get_me(db: AsyncSession, user: AuthenticatedUser) -> MeOut:
+    profile = await _load_user(db, user)
+    row = await _membership_row(db, user)
+    if row is None:
+        # Staff added by email before they signed up join here, on first sign-in.
+        joined = (await db.execute(text("select public.claim_staff_invite()"))).scalar_one()
+        if joined is not None:
+            row = await _membership_row(db, user)
     membership = MembershipOut(business=BusinessOut.model_validate(row[0]), role=row[1]) if row else None
     return MeOut(user=UserOut.model_validate(profile), membership=membership)
 
@@ -191,14 +201,56 @@ async def _member_out(db: AsyncSession, user: AuthenticatedUser, business_id: uu
 
 async def add_staff_member(
     db: AsyncSession, user: AuthenticatedUser, business_id: uuid.UUID, email: str
-) -> MemberOut:
+) -> MemberOut | InviteOut:
+    """Existing account → staff now. No account yet → a pending invite they
+    claim on first sign-in with this (confirmed) email."""
     require_owner(await get_role(db, user, business_id))
     row = await _call(
         db,
         "select * from public.add_staff_member(:business_id, :email)",
         {"business_id": business_id, "email": email},
     )
-    return await _member_out(db, user, business_id, row["user_id"])
+    if row["user_id"] is not None:
+        return await _member_out(db, user, business_id, row["user_id"])
+    invite = (
+        await db.execute(
+            select(StaffInvite).where(
+                StaffInvite.business_id == business_id, StaffInvite.email == email.strip().lower()
+            )
+        )
+    ).scalar_one()
+    return InviteOut.model_validate(invite)
+
+
+async def list_invites(db: AsyncSession, user: AuthenticatedUser, business_id: uuid.UUID) -> list[InviteOut]:
+    require_owner(await get_role(db, user, business_id))
+    rows = await db.execute(
+        select(StaffInvite).where(StaffInvite.business_id == business_id).order_by(StaffInvite.created_at)
+    )
+    return [InviteOut.model_validate(invite) for invite in rows.scalars()]
+
+
+async def cancel_invite(db: AsyncSession, user: AuthenticatedUser, business_id: uuid.UUID, invite_id: uuid.UUID) -> None:
+    require_owner(await get_role(db, user, business_id))
+    invite = (
+        await db.execute(
+            select(StaffInvite).where(StaffInvite.business_id == business_id, StaffInvite.id == invite_id)
+        )
+    ).scalar_one_or_none()
+    if invite is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Invite not found")
+    await db.execute(
+        insert(audit_log).values(
+            business_id=business_id,
+            actor_user_id=user.id,
+            action="cancel_invite",
+            entity_type="staff_invite",
+            entity_id=invite.id,
+            before={"email": invite.email, "created_at": invite.created_at.isoformat()},
+            channel="manual",
+        )
+    )
+    await db.delete(invite)
 
 
 async def set_member_active(

@@ -14,12 +14,17 @@ from fastapi import APIRouter, HTTPException, Request, status
 
 from app.ai.llm import LLMClient, LLMNotConfigured, client_from_settings
 from app.ai.stt import transcriber_from_settings
+from app.core.ratelimit import RateLimiter
 from app.core.security import CurrentUser
 from app.database.dependencies import UserDB, session_factory
 from app.schemas.assistant import AssistantMessageIn, AssistantReply, AssistantStatus, PendingActionOut, TranscriptOut
 from app.services import assistant
 
 router = APIRouter(prefix="/businesses/{business_id}/assistant", tags=["assistant"])
+
+# Per user, across their businesses: a person types or speaks a few messages a
+# minute at most; more is a stuck client or a script.
+_per_minute = RateLimiter(limit=15, window_seconds=60)
 
 
 def _llm_factory(request: Request):  # type: ignore[no-untyped-def]
@@ -50,6 +55,7 @@ async def read_status(business_id: uuid.UUID, request: Request, user: CurrentUse
 async def send_message(
     business_id: uuid.UUID, data: AssistantMessageIn, request: Request, user: CurrentUser
 ) -> AssistantReply:
+    _per_minute.check(str(user.id))
     # No request-wide database session here: the service opens short ones
     # between model calls, so no connection waits on the provider.
     return await assistant.send_message(
@@ -94,6 +100,7 @@ async def _read_audio(request: Request, limit: int) -> bytes:
 @router.post("/transcribe", response_model=TranscriptOut)
 async def transcribe(business_id: uuid.UUID, request: Request, user: CurrentUser) -> TranscriptOut:
     """Body: the recording as audio/wav (16-bit mono PCM). Nothing is stored."""
+    _per_minute.check(str(user.id))
     settings = request.app.state.settings
     # 48 kHz is the most the format check accepts; a second of slack.
     audio = await _read_audio(request, 44 + 48000 * 2 * (settings.voice_max_seconds + 1))

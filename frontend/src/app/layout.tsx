@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Hind, Inter } from "next/font/google";
+import { ServiceWorker } from "@/components/pwa/ServiceWorker";
 import "./globals.css";
 
 // Self-hosted by next/font at build time — no browser requests to Google.
@@ -21,6 +22,9 @@ const hind = Hind({
 export const metadata: Metadata = {
   title: "बाँकीकोसँग — Baaki Ko Sanga",
   description: "हर-हिसाब को साथी — simple business management for shops in Nepal",
+  applicationName: "बाँकीकोसँग",
+  appleWebApp: { capable: true, title: "बाँकीकोसँग", statusBarStyle: "default" },
+  icons: { apple: "/icons/apple-icon-180.png" },
 };
 
 export const viewport: Viewport = {
@@ -32,7 +36,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="ne" className={`${inter.variable} ${hind.variable} h-full antialiased`}>
-      <body className="min-h-full">{children}</body>
+      <body className="min-h-full">
+        {children}
+        <ServiceWorker />
+      </body>
     </html>
   );
 }

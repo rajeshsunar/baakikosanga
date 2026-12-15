@@ -322,3 +322,6 @@ These check the schema end to end before any code exists.
 | 15 | `pending_actions` | **added** — confirm-before-write |
 | 16 | `audit_log` | **added** — required by §9/§12 text |
 | 17 | `idempotency_keys` | **added** — required by §9/§12 text |
+
+
+> **Migration 0008 (staff invites):** `staff_invites (id, business_id, email lowercased, invited_by, created_at)`, unique per business and email; RLS lets only the owner read or delete. `add_staff_member()` now keeps an invite (returns NULL) when the email has no account; `claim_staff_invite()` joins the caller to the oldest invite for their *confirmed* email when they have no business, and is called from `GET /me`. Both write to `audit_log` (`invite_staff`, `join_by_invite`; cancelling writes `cancel_invite`).

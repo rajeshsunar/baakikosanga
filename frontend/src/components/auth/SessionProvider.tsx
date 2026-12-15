@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { setLanguage, useLanguage } from "@/i18n/language";
+import { claimSavedDataFor, clearSavedData } from "@/lib/offline";
 import { ApiError, apiRequest } from "@/lib/api";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
@@ -51,6 +52,7 @@ export function SessionProvider({ children, requireBusiness }: SessionProviderPr
   }, []);
 
   const signOut = useCallback(async () => {
+    await clearSavedData();
     await getSupabaseBrowserClient().auth.signOut();
     router.replace("/login");
     router.refresh();
@@ -71,6 +73,8 @@ export function SessionProvider({ children, requireBusiness }: SessionProviderPr
       // Inside the app the saved profile language decides. During onboarding the
       // choice made on the login page stays, and is saved with the new business.
       if (requireBusiness) setLanguage(loaded.user.preferred_language);
+      // Saved offline copies belong to this user only.
+      await claimSavedDataFor(loaded.user.id);
       setMe(loaded);
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) {
@@ -87,7 +91,10 @@ export function SessionProvider({ children, requireBusiness }: SessionProviderPr
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void reload();
     const { data } = getSupabaseBrowserClient().auth.onAuthStateChange((event) => {
-      if (event === "SIGNED_OUT") router.replace("/login");
+      if (event === "SIGNED_OUT") {
+        void clearSavedData();
+        router.replace("/login");
+      }
     });
     return () => data.subscription.unsubscribe();
   }, [reload, router]);

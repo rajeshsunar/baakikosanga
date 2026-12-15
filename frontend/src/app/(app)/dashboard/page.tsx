@@ -7,6 +7,7 @@ import { ChevronRight, PackagePlus, ReceiptText, ShoppingCart, Wallet } from "lu
 import { useSession } from "@/components/auth/SessionProvider";
 import { TransactionRow } from "@/components/bookkeeping/TransactionRow";
 import { ProductRow } from "@/components/inventory/ProductRow";
+import { InstallPrompt } from "@/components/pwa/InstallPrompt";
 import { Alert } from "@/components/ui/Alert";
 import { LabelText } from "@/components/ui/LabelText";
 import { QuickAction } from "@/components/ui/QuickAction";
@@ -48,6 +49,8 @@ export default function DashboardPage() {
         </h1>
         <p className="text-body text-ink-muted">{t({ ne: business.name_ne || business.name, en: business.name })}</p>
       </section>
+
+      <InstallPrompt />
 
       <section className="grid grid-cols-2 gap-3" aria-label="Today">
         <StatCard label={labels.todaysSales} value={money ? formatNPR(money.today.sales) : null} />
