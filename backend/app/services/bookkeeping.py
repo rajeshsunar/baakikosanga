@@ -26,7 +26,7 @@ from sqlalchemy.orm import aliased
 from app.core import bs_calendar
 from app.core.errors import http_error_from_db
 from app.core.security import AuthenticatedUser
-from app.models import Bill, Transaction, TransactionItem, User
+from app.models import Bill, CreditEntry, Customer, Transaction, TransactionItem, User
 from app.schemas.bookkeeping import (
     DaySummary,
     MoneyDashboard,
@@ -142,6 +142,21 @@ async def create_transaction(
                 "discount": data.discount or ZERO,
             },
         )
+        if data.payment_method == "credit":
+            # Same database transaction: the sale and the customer's credit are
+            # saved together or not at all. A retried request finds the entry.
+            await db.scalar(
+                text(
+                    "select public.record_credit_entry(:business_id, :customer_id, 'given', null, null, null,"
+                    " null, :transaction_id, :via, null, null)"
+                ),
+                {
+                    "business_id": business_id,
+                    "customer_id": data.customer_id,
+                    "transaction_id": transaction_id,
+                    "via": via,
+                },
+            )
         if data.bill is not None:
             # Same database transaction: the sale and its bill are saved together
             # or not at all. A retried request finds the bill already issued.
@@ -189,6 +204,8 @@ def _transaction_query(business_id: uuid.UUID) -> Any:
             func.coalesce(_Voider.full_name, _Voider.email).label("voided_by_name"),
             Bill.id.label("bill_id"),
             Bill.bill_number.label("bill_number"),
+            Customer.id.label("credit_customer_id"),
+            Customer.name.label("credit_customer_name"),
         )
         .outerjoin(_Creator, _Creator.id == Transaction.created_by)
         .outerjoin(_Voider, _Voider.id == Transaction.voided_by)
@@ -197,6 +214,12 @@ def _transaction_query(business_id: uuid.UUID) -> Any:
             Bill,
             and_(Bill.business_id == Transaction.business_id, Bill.transaction_id == Transaction.id, Bill.status == "issued"),
         )
+        # At most one credit entry per sale (unique index in migration 0009).
+        .outerjoin(
+            CreditEntry,
+            and_(CreditEntry.business_id == Transaction.business_id, CreditEntry.transaction_id == Transaction.id),
+        )
+        .outerjoin(Customer, and_(Customer.business_id == CreditEntry.business_id, Customer.id == CreditEntry.customer_id))
         .where(Transaction.business_id == business_id)
     )
 
@@ -250,6 +273,8 @@ def _transaction_out(row: Any, items: list[TransactionItem]) -> dict[str, Any]:
         "item_count": len(items),
         "bill_id": row.bill_id,
         "bill_number": row.bill_number,
+        "credit_customer_id": row.credit_customer_id,
+        "credit_customer_name": row.credit_customer_name,
     }
 
 

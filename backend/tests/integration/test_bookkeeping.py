@@ -422,6 +422,6 @@ def test_history_pages_and_dashboard(client: TestClient, shop: dict[str, Any]) -
     assert client.get(f"{shop['url']}/transactions", params={"cursor": "junk"}, headers=owner).status_code == 422
 
     board = client.get(f"{shop['url']}/dashboard", headers=owner).json()
-    assert set(board) == {"stock", "money"}
+    assert set(board) == {"stock", "money", "credit"}
     assert len(board["money"]["recent"]) == 5 and board["money"]["today"]["period"] == "day"
     assert Decimal(board["money"]["today"]["expenses"]) >= Decimal("36")

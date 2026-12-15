@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowDownLeft, BookOpen, ChevronLeft, ChevronRight, Download, PackagePlus, ShoppingCart, Wallet, type LucideIcon } from "lucide-react";
+import { ArrowDownLeft, BookOpen, ChevronLeft, ChevronRight, Download, HandCoins, PackagePlus, ReceiptText, ShoppingCart, Wallet, type LucideIcon } from "lucide-react";
 import { TransactionRow } from "@/components/bookkeeping/TransactionRow";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
@@ -172,6 +172,8 @@ export function BooksView() {
             <NewButton href="/bookkeeping/new?type=income" icon={ArrowDownLeft} label={labels.addIncome} tone="bg-surface text-ink" />
           </>
         )}
+        <NewButton href="/bills" icon={ReceiptText} label={labels.bills} tone="bg-rose-100 text-terracotta-700" />
+        <NewButton href="/baaki" icon={HandCoins} label={labels.navBaaki} tone="bg-surface text-terracotta-700" />
       </div>
 
       <div className="flex gap-2" role="group" aria-label="Period">

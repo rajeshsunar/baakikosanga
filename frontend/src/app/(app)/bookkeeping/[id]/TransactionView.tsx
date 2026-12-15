@@ -178,7 +178,18 @@ export function TransactionView({ id, justSaved }: { id: string; justSaved: bool
         <dd>
           {t(paymentLabels[tx.payment_method])}
         </dd>
-        {tx.party_name && (
+        {tx.credit_customer_id && (
+          <>
+            <dt className="text-ink-muted">{t(labels.navBaaki)}</dt>
+            <dd>
+              <Link href={`/baaki/${tx.credit_customer_id}`} className="inline-flex items-center gap-1 text-terracotta-700 underline">
+                {tx.credit_customer_name}
+                <ChevronRight aria-hidden className="size-4" />
+              </Link>
+            </dd>
+          </>
+        )}
+        {tx.party_name && !tx.credit_customer_id && (
           <>
             <dt className="text-ink-muted">{t(tx.type === "sale" ? labels.customer : tx.type === "purchase" ? labels.supplier : tx.type === "expense" ? labels.paidTo : labels.receivedFrom)}</dt>
             <dd>{tx.party_name}</dd>
@@ -266,6 +277,14 @@ function VoidForm({
           en: "Once voided it leaves every total and any stock is put back, but the record stays.",
         })}
       </p>
+      {tx.credit_customer_name && (
+        <p className="text-caption text-error-600">
+          {t({
+            ne: `${tx.credit_customer_name}को बाँकीबाट यो रकम पनि घट्नेछ।`,
+            en: `It will also come off what ${tx.credit_customer_name} owes.`,
+          })}
+        </p>
+      )}
       {tx.bill_number && (
         <p className="text-caption text-error-600">
           {t({

@@ -152,7 +152,10 @@ export interface StockSummary {
 // ── bookkeeping (Phase 4) ───────────────────────────────────────────
 
 export type TransactionType = "sale" | "purchase" | "income" | "expense";
-export type PaymentMethod = "cash" | "qr_wallet" | "bank" | "other";
+/** credit = sold on udhaaro (sales only); the customer pays later. */
+export type PaymentMethod = "cash" | "qr_wallet" | "bank" | "other" | "credit";
+/** How a credit payment came in. */
+export type PaidBy = Exclude<PaymentMethod, "credit">;
 export type ExpenseCategory = "rent" | "salary" | "transport" | "utilities" | "supplies" | "repairs" | "marketing" | "other";
 export type IncomeCategory = "service" | "commission" | "interest" | "other";
 export type CreatedVia = "manual" | "assistant_text" | "assistant_voice";
@@ -182,6 +185,8 @@ export interface TransactionInput {
   discount?: string;
   /** Sale only: also issue a PAN bill, in the same step. */
   bill?: BillCustomer;
+  /** Credit sales only: who owes the money. */
+  customer_id?: string;
 }
 
 export interface TransactionItem {
@@ -221,6 +226,9 @@ export interface Transaction {
   /** The sale's valid PAN bill, if any. */
   bill_id: string | null;
   bill_number: string | null;
+  /** Credit sales: the customer who owes it. */
+  credit_customer_id?: string | null;
+  credit_customer_name?: string | null;
 }
 
 export interface TransactionDetail extends Transaction {
@@ -267,6 +275,76 @@ export interface Dashboard {
     today: Summary;
     recent: Transaction[];
   };
+  credit: CreditSummary;
+}
+
+// ── customer credit (udhaaro / बाँकी) ──
+
+export interface Customer {
+  id: string;
+  name: string;
+  phone: string | null;
+  address: string | null;
+  note: string | null;
+  /** What the customer owes now (negative: the shop owes them). */
+  balance: string;
+  last_entry_at: string | null;
+  created_at: string;
+}
+
+export type CreditKind = "given" | "received";
+
+export interface CreditEntry {
+  id: string;
+  customer_id: string;
+  kind: CreditKind;
+  amount: string;
+  occurred_at: string;
+  occurred_bs: string;
+  payment_method: PaidBy | null;
+  note: string | null;
+  transaction_id: string | null;
+  transaction_description: string | null;
+  status: "posted" | "voided";
+  voided_at: string | null;
+  void_reason: string | null;
+  created_by_name: string | null;
+  created_via: CreatedVia;
+  /** Balance right after this entry; null when voided. */
+  running_balance: string | null;
+}
+
+export interface CustomerDetail extends Customer {
+  total_given: string;
+  total_received: string;
+  entries: CreditEntry[];
+}
+
+export interface CustomerList {
+  items: Customer[];
+  total_receivable: string;
+  customers_owing: number;
+}
+
+export interface CreditSummary {
+  total_receivable: string;
+  customers_owing: number;
+  top: Customer[];
+}
+
+export interface CustomerInput {
+  name: string;
+  phone?: string | null;
+  address?: string | null;
+  note?: string | null;
+}
+
+export interface CreditEntryInput {
+  kind: CreditKind;
+  amount: string;
+  payment_method?: PaidBy;
+  note?: string | null;
+  occurred_at?: string;
 }
 
 // ── PAN bills (Phase 5) ──

@@ -3,9 +3,11 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, PenLine, Plus, ReceiptText, Search, Trash2, TriangleAlert } from "lucide-react";
+import { ChevronLeft, ChevronRight, HandCoins, PenLine, Plus, ReceiptText, Search, Trash2, TriangleAlert } from "lucide-react";
 import { BillCustomerFields, cleanPhone, panValid, phoneValid } from "@/components/bills/BillCustomerFields";
 import { billErrorMessage } from "@/components/bills/billErrors";
+import { BalanceText, CustomerAvatar } from "@/components/credit/CreditBits";
+import { CustomerPicker } from "@/components/credit/CustomerPicker";
 import { Alert } from "@/components/ui/Alert";
 import { LabelText } from "@/components/ui/LabelText";
 import { Button } from "@/components/ui/Button";
@@ -38,6 +40,8 @@ import {
   toPaisa,
 } from "@/lib/quantity";
 import type {
+  Customer,
+  CustomerDetail,
   ExpenseCategory,
   IncomeCategory,
   ItemInput,
@@ -72,7 +76,16 @@ const PRICE_ERROR: Label = { ne: "मान्य मूल्य लेख्�
 const AMOUNT_ERROR: Label = { ne: "मान्य रकम लेख्नुहोस् (जस्तै 500 वा 500.50)", en: "Enter an amount like 500 or 500.50" };
 const DISCOUNT_ERROR: Label = { ne: "छुट जम्मा रकमभन्दा बढी हुन सक्दैन", en: "The discount can't be more than the total" };
 
-export function NewTransaction({ type, withBill = false }: { type: TransactionType; withBill?: boolean }) {
+export function NewTransaction({
+  type,
+  withBill = false,
+  creditFor,
+}: {
+  type: TransactionType;
+  withBill?: boolean;
+  /** Customer id: start as a credit sale for them. */
+  creditFor?: string;
+}) {
   const { t } = useLanguage();
   const { isOwner } = useBusiness();
   const allowed = type === "sale" || type === "expense" || isOwner;
@@ -86,7 +99,7 @@ export function NewTransaction({ type, withBill = false }: { type: TransactionTy
         <LabelText label={titles[type]} size="heading" />
       </h1>
       {allowed ? (
-        <TransactionForm type={type} withBill={withBill} />
+        <TransactionForm type={type} withBill={withBill} creditFor={creditFor} />
       ) : (
         <Alert tone="error">{t({ ne: "यो मालिकले मात्र लेख्न मिल्छ।", en: "Only the owner can record this." })}</Alert>
       )}
@@ -94,7 +107,7 @@ export function NewTransaction({ type, withBill = false }: { type: TransactionTy
   );
 }
 
-function TransactionForm({ type, withBill }: { type: TransactionType; withBill: boolean }) {
+function TransactionForm({ type, withBill, creditFor }: { type: TransactionType; withBill: boolean; creditFor?: string }) {
   const { t } = useLanguage();
   const api = useApi();
   const router = useRouter();
@@ -106,8 +119,17 @@ function TransactionForm({ type, withBill }: { type: TransactionType; withBill: 
   const [lines, setLines] = useState<Line[]>([]);
   const [amount, setAmount] = useState("");
   const [category, setCategory] = useState<ExpenseCategory | IncomeCategory>("other");
-  const [payment, setPayment] = useState<PaymentMethod>("cash");
+  const [payment, setPayment] = useState<PaymentMethod>(creditFor ? "credit" : "cash");
   const [party, setParty] = useState("");
+  // Credit sales (udhaaro): the customer who will owe the total.
+  const [creditCustomer, setCreditCustomer] = useState<Customer | null>(null);
+  const [customerPickerOpen, setCustomerPickerOpen] = useState(false);
+  const onCredit = payment === "credit";
+
+  useEffect(() => {
+    if (!creditFor) return;
+    api<CustomerDetail>(`${base}/customers/${creditFor}`).then(setCreditCustomer, () => setCreditCustomer(null));
+  }, [api, base, creditFor]);
   const [note, setNote] = useState("");
   const [discount, setDiscount] = useState("");
   const [makeBill, setMakeBill] = useState(withBill && type === "sale" && hasPan);
@@ -146,8 +168,9 @@ function TransactionForm({ type, withBill }: { type: TransactionType; withBill: 
   const discountValid = discountPaisa !== null && discountPaisa <= subtotal;
   const total = discountValid ? subtotal - discountPaisa : subtotal;
   const billValid = !makeBill || (panValid(customerPan) && phoneValid(customerPhone));
+  const creditValid = !onCredit || (creditCustomer !== null && total > 0n);
   const formValid =
-    (withItems ? lines.length > 0 && parsedLines.every((p) => p.valid) : amountValid) && discountValid && billValid;
+    (withItems ? lines.length > 0 && parsedLines.every((p) => p.valid) : amountValid) && discountValid && billValid && creditValid;
   const occurredOn = when === "today" ? today : when === "yesterday" ? addDays(today, -1) : otherDate;
   const dateValid = /^\d{4}-\d{2}-\d{2}$/.test(occurredOn) && occurredOn <= today;
 
@@ -173,9 +196,10 @@ function TransactionForm({ type, withBill }: { type: TransactionType; withBill: 
     const body: TransactionInput = {
       type,
       payment_method: payment,
-      party_name: party.trim() || null,
+      party_name: (onCredit ? creditCustomer?.name : party.trim()) || null,
       note: note.trim() || null,
     };
+    if (onCredit && creditCustomer) body.customer_id = creditCustomer.id;
     // Today = "now" on the server. Other days: noon Nepal time, safely inside that day.
     if (occurredOn !== today) body.occurred_at = `${occurredOn}T12:00:00+05:45`;
     if (withItems) {
@@ -235,6 +259,7 @@ function TransactionForm({ type, withBill }: { type: TransactionType; withBill: 
   const dateLabel = bsLabelOf(occurredOn);
 
   return (
+    <>
     <form onSubmit={review} noValidate className="flex flex-col gap-5">
       {withItems ? (
         <section className="flex flex-col gap-3" aria-labelledby="items-heading">
@@ -348,10 +373,44 @@ function TransactionForm({ type, withBill }: { type: TransactionType; withBill: 
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1.5 text-body font-medium">{t(labels.paymentMethod)}</legend>
         <div className="flex flex-wrap gap-2">
-          {(Object.keys(paymentLabels) as PaymentMethod[]).map((method) => (
-            <Chip key={method} active={payment === method} onClick={() => setPayment(method)} label={paymentLabels[method]} />
-          ))}
+          {(Object.keys(paymentLabels) as PaymentMethod[])
+            .filter((method) => method !== "credit" || type === "sale")
+            .map((method) => (
+              <Chip key={method} active={payment === method} onClick={() => setPayment(method)} label={paymentLabels[method]} />
+            ))}
         </div>
+        {onCredit && (
+          <div className="mt-1 flex flex-col gap-2 rounded-card bg-rose-100 p-3">
+            <p className="flex items-center gap-2 text-caption text-ink">
+              <HandCoins aria-hidden className="size-4 shrink-0 text-terracotta-700" />
+              {t({
+                ne: "यो रकम ग्राहकको बाँकीमा जोडिनेछ।",
+                en: "The total will be added to what this customer owes.",
+              })}
+            </p>
+            <button
+              type="button"
+              onClick={() => setCustomerPickerOpen(true)}
+              className={`flex min-h-16 items-center gap-3 rounded-control border-2 bg-surface px-3 text-left ${
+                showErrors && !creditCustomer ? "border-error-600" : "border-border-strong"
+              }`}
+            >
+              {creditCustomer ? (
+                <>
+                  <CustomerAvatar name={creditCustomer.name} />
+                  <span className="min-w-0 flex-1 truncate text-body font-medium">{creditCustomer.name}</span>
+                  <BalanceText balance={creditCustomer.balance} compact />
+                </>
+              ) : (
+                <span className="flex-1 text-body text-ink-muted">{t(labels.chooseCustomer)}</span>
+              )}
+              <ChevronRight aria-hidden className="size-5 shrink-0 text-ink-muted" />
+            </button>
+            {showErrors && !creditCustomer && (
+              <p className="text-caption text-error-600">{t({ ne: "उधारोका लागि ग्राहक छान्नुहोस्।", en: "Choose who this credit is for." })}</p>
+            )}
+          </div>
+        )}
       </fieldset>
 
       <fieldset className="flex flex-col gap-2">
@@ -378,7 +437,9 @@ function TransactionForm({ type, withBill }: { type: TransactionType; withBill: 
         )}
       </fieldset>
 
-      <TextField label={partyLabel} value={party} onChange={(e) => setParty(e.target.value)} maxLength={120} optional autoComplete="off" />
+      {!onCredit && (
+        <TextField label={partyLabel} value={party} onChange={(e) => setParty(e.target.value)} maxLength={120} optional autoComplete="off" />
+      )}
       <TextField label={labels.note} value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} optional autoComplete="off" />
 
       {type === "sale" && (
@@ -520,8 +581,17 @@ function TransactionForm({ type, withBill }: { type: TransactionType; withBill: 
               )}
               <p className="text-caption text-ink-muted">
                 {t(paymentLabels[payment])} · {t(dateLabel)} ({formatAD(occurredOn)})
-                {party.trim() && ` · ${party.trim()}`}
+                {!onCredit && party.trim() && ` · ${party.trim()}`}
               </p>
+              {onCredit && creditCustomer && (
+                <p className="flex items-center gap-2 text-body text-terracotta-700">
+                  <HandCoins aria-hidden className="size-5" />
+                  {t({
+                    ne: `${creditCustomer.name}को बाँकीमा जोडिनेछ`,
+                    en: `Added to what ${creditCustomer.name} owes`,
+                  })}
+                </p>
+              )}
             </div>
             <div className="grid grid-cols-2 gap-3">
               <Button variant="secondary" onClick={() => setConfirming(false)} disabled={saving}>
@@ -535,6 +605,16 @@ function TransactionForm({ type, withBill }: { type: TransactionType; withBill: 
         )}
       </Sheet>
     </form>
+    {/* Outside the sale form: the picker has its own "add customer" form. */}
+    <CustomerPicker
+      open={customerPickerOpen}
+      onClose={() => setCustomerPickerOpen(false)}
+      onPick={(customer) => {
+        setCreditCustomer(customer);
+        setCustomerPickerOpen(false);
+      }}
+    />
+    </>
   );
 }
 

@@ -42,6 +42,9 @@ export function TransactionRow({ tx, showDate = false }: { tx: Transaction; show
           {showDate && `${t(formatBS(tx.occurred_bs))}, `}
           {formatNepalTime(tx.occurred_at)}
           {tx.party_name && ` · ${tx.party_name}`}
+          {tx.payment_method === "credit" && !voided && (
+            <span className="ml-1 rounded bg-rose-100 px-1.5 font-medium text-terracotta-700">{t(labels.navBaaki)}</span>
+          )}
           {voided && (
             <span className="ml-1 rounded bg-rose-100 px-1.5 font-medium text-error-600">
               {t(labels.voided)}

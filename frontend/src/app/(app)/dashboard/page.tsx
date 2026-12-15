@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronRight, PackagePlus, ReceiptText, ShoppingCart, Wallet } from "lucide-react";
+import { ChevronRight, FileText, HandCoins, PackagePlus, ReceiptText, ShoppingCart, TrendingUp, Wallet } from "lucide-react";
+import { BalanceText, CustomerAvatar } from "@/components/credit/CreditBits";
 import { useSession } from "@/components/auth/SessionProvider";
 import { TransactionRow } from "@/components/bookkeeping/TransactionRow";
 import { ProductRow } from "@/components/inventory/ProductRow";
@@ -16,6 +17,7 @@ import { useApi } from "@/hooks/useApi";
 import { useBusiness } from "@/hooks/useBusiness";
 import { labels } from "@/i18n/labels";
 import { formatNPR } from "@/lib/money";
+import { bsLabelOf, nepalToday } from "@/lib/datetime";
 import type { Dashboard } from "@/types/api";
 import { useLanguage } from "@/i18n/language";
 
@@ -39,37 +41,93 @@ export default function DashboardPage() {
 
   const stock = data?.stock;
   const money = data?.money;
+  const credit = data?.credit;
 
   return (
     <div className="flex flex-col gap-6">
-      <section aria-labelledby="greeting">
-        <h1 id="greeting" className="text-title">
-          {t({ ne: "नमस्ते", en: "Hello" })}
-          {firstName ? `, ${firstName}` : ""} 🙏
-        </h1>
-        <p className="text-body text-ink-muted">{t({ ne: business.name_ne || business.name, en: business.name })}</p>
+      <section aria-labelledby="greeting" className="flex items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h1 id="greeting" className="text-title">
+            {t({ ne: "नमस्ते", en: "Hello" })}
+            {firstName ? `, ${firstName}` : ""} 🙏
+          </h1>
+          <p className="truncate text-body text-ink-muted">{t({ ne: business.name_ne || business.name, en: business.name })}</p>
+        </div>
+        <p className="shrink-0 rounded-full bg-surface px-3 py-1 text-caption text-ink-muted shadow-sm">{t(bsLabelOf(nepalToday()))}</p>
       </section>
 
       <InstallPrompt />
 
-      <section className="grid grid-cols-2 gap-3" aria-label="Today">
-        <StatCard label={labels.todaysSales} value={money ? formatNPR(money.today.sales) : null} />
-        <StatCard label={labels.todaysExpenses} value={money ? formatNPR(money.today.expenses) : null} />
+      {/* Today at a glance: sales up front, expenses and money to collect below. */}
+      <section aria-label={t(labels.todaysSales)} className="relative overflow-hidden rounded-card bg-gradient-to-br from-terracotta-700 to-terracotta-500 text-white shadow-md">
+        <TrendingUp aria-hidden className="absolute -top-2 -right-2 size-28 text-white/10" />
+        <div className="p-5 pb-4">
+          <p className="text-body text-white/85">{t(labels.todaysSales)}</p>
+          <p className="tabular mt-1 text-display font-medium">{money ? formatNPR(money.today.sales) : "—"}</p>
+          {money && money.today.transaction_count > 0 && (
+            <p className="text-caption text-white/80">
+              {t({ ne: `आज ${money.today.transaction_count} कारोबार`, en: `${money.today.transaction_count} transactions today` })}
+            </p>
+          )}
+        </div>
+        <div className="grid grid-cols-2 divide-x divide-white/20 border-t border-white/20 bg-black/5">
+          <div className="px-5 py-3">
+            <p className="text-caption text-white/80">{t(labels.todaysExpenses)}</p>
+            <p className="tabular text-body-lg font-medium">{money ? formatNPR(money.today.expenses) : "—"}</p>
+          </div>
+          <Link href="/baaki" className="px-5 py-3 hover:bg-white/10">
+            <p className="flex items-center gap-1 text-caption text-white/80">
+              {t(labels.toCollect)}
+              <ChevronRight aria-hidden className="size-3.5" />
+            </p>
+            <p className="tabular text-body-lg font-medium">{credit ? formatNPR(credit.total_receivable) : "—"}</p>
+          </Link>
+        </div>
       </section>
 
       <section aria-labelledby="quick-actions">
         <h2 id="quick-actions" className="sr-only">
-          Quick actions
+          {t({ ne: "छिटो काम", en: "Quick actions" })}
         </h2>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-3 gap-3">
           <QuickAction icon={ShoppingCart} label={labels.recordSale} tone="mint" onClick={() => router.push("/bookkeeping/new?type=sale")} />
+          <QuickAction icon={HandCoins} label={labels.navBaaki} tone="rose" onClick={() => router.push("/baaki")} />
           <QuickAction icon={Wallet} label={labels.addExpense} tone="yellow" onClick={() => router.push("/bookkeeping/new?type=expense")} />
           <QuickAction icon={PackagePlus} label={labels.addStock} tone="peach" onClick={() => router.push("/inventory")} />
-          <QuickAction icon={ReceiptText} label={labels.newBill} tone="rose" onClick={() => router.push("/bookkeeping/new?type=sale&bill=1")} />
+          <QuickAction icon={ReceiptText} label={labels.newBill} tone="sage" onClick={() => router.push("/bookkeeping/new?type=sale&bill=1")} />
+          <QuickAction icon={FileText} label={labels.bills} tone="mint" onClick={() => router.push("/bills")} />
         </div>
       </section>
 
       {error && <Alert tone="error">{error}</Alert>}
+
+      {credit && credit.top.length > 0 && (
+        <section aria-labelledby="baaki-overview" className="overflow-hidden rounded-card bg-surface shadow-sm">
+          <div className="flex items-baseline justify-between px-4 pt-4">
+            <h2 id="baaki-overview">
+              <LabelText label={{ ne: "धेरै बाँकी भएका", en: "Owe you most" }} size="heading" />
+            </h2>
+            <span className="text-caption text-ink-muted">
+              {t({ ne: `${credit.customers_owing} जना`, en: `${credit.customers_owing} customers` })}
+            </span>
+          </div>
+          <ul className="mt-2 divide-y divide-sage-300/40">
+            {credit.top.map((customer) => (
+              <li key={customer.id}>
+                <Link href={`/baaki/${customer.id}`} className="flex min-h-16 items-center gap-3 px-4 py-2 hover:bg-sage-50">
+                  <CustomerAvatar name={customer.name} />
+                  <span className="min-w-0 flex-1 truncate text-body">{customer.name}</span>
+                  <BalanceText balance={customer.balance} compact />
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <Link href="/baaki" className="flex min-h-12 items-center justify-center gap-1 border-t border-sage-300/40 text-body text-terracotta-700">
+            {t(labels.viewAll)}
+            <ChevronRight aria-hidden className="size-4" />
+          </Link>
+        </section>
+      )}
 
       <section aria-labelledby="stock-overview" className="flex flex-col gap-3">
         <h2 id="stock-overview">

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Hind, Inter } from "next/font/google";
 import { ServiceWorker } from "@/components/pwa/ServiceWorker";
+import { SPLASH_SCRIPT, Splash } from "@/components/pwa/Splash";
 import "./globals.css";
 
 // Self-hosted by next/font at build time — no browser requests to Google.
@@ -35,8 +36,14 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="ne" className={`${inter.variable} ${hind.variable} h-full antialiased`}>
+    // suppressHydrationWarning: SPLASH_SCRIPT may set data-splash before React loads.
+    <html lang="ne" className={`${inter.variable} ${hind.variable} h-full antialiased`} suppressHydrationWarning>
+      <head>
+        {/* Runs before the first paint, so a splash already seen this session never flashes. */}
+        <script dangerouslySetInnerHTML={{ __html: SPLASH_SCRIPT }} />
+      </head>
       <body className="min-h-full">
+        <Splash />
         {children}
         <ServiceWorker />
       </body>

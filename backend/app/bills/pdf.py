@@ -97,6 +97,7 @@ PAYMENTS = {
     "qr_wallet": ("QR / वालेट", "QR / wallet"),
     "bank": ("बैंक", "Bank"),
     "other": ("अन्य", "Other"),
+    "credit": ("उधारो", "Credit"),
 }
 
 

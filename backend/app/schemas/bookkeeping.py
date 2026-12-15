@@ -17,7 +17,8 @@ from app.schemas.inventory import CreatedVia, DecimalStr, Money, Note, PositiveQ
 
 TransactionType = Literal["sale", "purchase", "income", "expense"]
 TransactionStatus = Literal["posted", "voided"]
-PaymentMethod = Literal["cash", "qr_wallet", "bank", "other"]
+# credit = sold on udhaaro: the customer pays later (sales only, migration 0009).
+PaymentMethod = Literal["cash", "qr_wallet", "bank", "other", "credit"]
 ExpenseCategory = Literal["rent", "salary", "transport", "utilities", "supplies", "repairs", "marketing", "other"]
 IncomeCategory = Literal["service", "commission", "interest", "other"]
 
@@ -78,6 +79,8 @@ class TransactionCreate(_Input):
     discount: Money | None = None
     # Sale only: also issue a PAN bill for it, in the same step.
     bill: BillCustomerIn | None = None
+    # Credit sales only (payment_method = credit): who owes the money.
+    customer_id: uuid.UUID | None = None
 
     @field_validator("occurred_at")
     @classmethod
@@ -93,6 +96,13 @@ class TransactionCreate(_Input):
 
     @model_validator(mode="after")
     def shape_matches_type(self) -> "TransactionCreate":
+        if self.payment_method == "credit":
+            if self.type != "sale":
+                raise ValueError("Only a sale can be on credit")
+            if self.customer_id is None:
+                raise ValueError("A credit sale needs a customer_id")
+        elif self.customer_id is not None:
+            raise ValueError("customer_id is only for a credit sale")
         if self.type in ("sale", "purchase"):
             if not self.items:
                 raise ValueError(f"A {self.type} needs at least one item")
@@ -156,6 +166,9 @@ class TransactionOut(BaseModel):
     # The sale's valid (not cancelled) PAN bill, if any.
     bill_id: uuid.UUID | None = None
     bill_number: str | None = None
+    # Credit sales: the customer who owes it.
+    credit_customer_id: uuid.UUID | None = None
+    credit_customer_name: str | None = None
 
 
 class TransactionDetailOut(TransactionOut):

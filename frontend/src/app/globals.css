@@ -91,3 +91,89 @@
   font-family: var(--font-inter), system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
 }
+
+/* ── Opening splash (src/components/pwa/Splash.tsx) ───────────────── */
+#splash {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  overflow: hidden;
+  background: var(--color-canvas);
+  animation: splash-out 0.45s ease-in 1.55s forwards;
+}
+html[data-splash="done"] #splash {
+  display: none;
+}
+#splash .splash-glow {
+  position: absolute;
+  width: 140vmax;
+  height: 140vmax;
+  border-radius: 9999px;
+  background: radial-gradient(circle, var(--color-rose-100) 0%, var(--color-mint-100) 38%, transparent 62%);
+  opacity: 0.8;
+  animation: splash-glow 2s ease-out both;
+}
+#splash .splash-logo {
+  position: relative;
+  border-radius: 28px;
+  box-shadow: 0 18px 40px -12px rgb(151 90 88 / 0.45);
+  animation: splash-pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+#splash .splash-name {
+  position: relative;
+  margin-top: 0.5rem;
+  font-size: 2.25rem;
+  line-height: 2.75rem;
+  font-weight: 700;
+  animation: splash-rise 0.5s ease-out 0.25s both;
+}
+#splash .splash-tagline {
+  position: relative;
+  color: var(--color-ink-muted);
+  font-size: var(--text-body-lg);
+  animation: splash-rise 0.5s ease-out 0.4s both;
+}
+#splash .splash-bar {
+  position: relative;
+  margin-top: 1.5rem;
+  width: 6rem;
+  height: 4px;
+  border-radius: 9999px;
+  background: var(--color-sage-50);
+  overflow: hidden;
+}
+#splash .splash-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-mint-300);
+  animation: splash-load 1.4s ease-in-out both;
+}
+@keyframes splash-pop {
+  from { opacity: 0; transform: scale(0.6); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes splash-rise {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes splash-glow {
+  from { transform: scale(0.3); opacity: 0; }
+  to { transform: scale(1); opacity: 0.8; }
+}
+@keyframes splash-load {
+  from { width: 0; }
+  to { width: 100%; }
+}
+@keyframes splash-out {
+  to { opacity: 0; visibility: hidden; pointer-events: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #splash, #splash * { animation-duration: 0.01s !important; animation-delay: 0s !important; }
+  #splash { animation: splash-out 0.2s ease-in 0.6s forwards !important; }
+}

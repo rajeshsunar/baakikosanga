@@ -1,0 +1,203 @@
+"""Customer credit (migration 0009) against a REAL Supabase project.
+
+  * Balance = credit given − payments received, over posted entries only.
+  * A payment can't exceed what the customer owes.
+  * A credit sale books its credit in the same step, at the sale's total;
+    voiding the sale voids that credit; the credit can't be voided alone.
+  * Retries with the same Idempotency-Key don't double-count.
+  * Staff keep the book but can't void; other businesses see nothing;
+    the tables can't be written or edited directly.
+
+Setup: tests/integration/support.py.
+"""
+
+import uuid
+from decimal import Decimal
+from typing import Any
+
+import asyncpg
+import pytest
+from fastapi.testclient import TestClient
+
+from tests.integration.support import SupabaseUser, as_user, requires_supabase
+
+pytestmark = requires_supabase
+
+
+@pytest.fixture(scope="module")
+def shop(client: TestClient, users: dict[str, SupabaseUser], businesses: dict[str, str]) -> dict[str, Any]:
+    a = users["owner_a"]
+    url = f"/businesses/{businesses['owner_a']}"
+    added = client.post(f"{url}/members", json={"email": users["staff_c"].email}, headers=a.headers)
+    assert added.status_code == 201, added.text
+    product = client.post(
+        f"{url}/products",
+        json={"name": "Sugar", "unit": "kg", "selling_price": "110", "purchase_price": "95", "opening_stock": "50"},
+        headers=a.headers,
+    )
+    assert product.status_code == 201, product.text
+    return {
+        "url": url,
+        "owner": a,
+        "staff": users["staff_c"],
+        "other": users["owner_b"],
+        "other_url": f"/businesses/{businesses['owner_b']}",
+        "sugar": product.json()["id"],
+    }
+
+
+def _customer(client: TestClient, shop: dict[str, Any], name: str, **extra: Any) -> dict[str, Any]:
+    response = client.post(f"{shop['url']}/customers", json={"name": name} | extra, headers=shop["owner"].headers)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def _entry(client: TestClient, shop: dict[str, Any], customer_id: str, body: dict[str, Any],
+           user: SupabaseUser | None = None, key: str | None = None) -> Any:
+    headers = (user or shop["owner"]).headers | {"Idempotency-Key": key or str(uuid.uuid4())}
+    return client.post(f"{shop['url']}/customers/{customer_id}/entries", json=body, headers=headers)
+
+
+def test_balance_follows_entries(client: TestClient, shop: dict[str, Any]) -> None:
+    hari = _customer(client, shop, "Hari Dai", phone="9841000001")
+    assert Decimal(hari["balance"]) == 0 and hari["entries"] == []
+
+    given = _entry(client, shop, hari["id"], {"kind": "given", "amount": "1500", "note": "चामल"})
+    assert given.status_code == 201, given.text
+    paid = _entry(client, shop, hari["id"], {"kind": "received", "amount": "600.50", "payment_method": "qr_wallet"})
+    assert paid.status_code == 201, paid.text
+    body = paid.json()
+    assert Decimal(body["balance"]) == Decimal("899.50")
+    assert Decimal(body["total_given"]) == 1500 and Decimal(body["total_received"]) == Decimal("600.50")
+    newest = body["entries"][0]
+    assert newest["kind"] == "received" and newest["payment_method"] == "qr_wallet"
+    assert Decimal(newest["running_balance"]) == Decimal("899.50")
+    assert Decimal(body["entries"][1]["running_balance"]) == 1500
+
+    listed = client.get(f"{shop['url']}/customers", headers=shop["owner"].headers).json()
+    assert any(c["id"] == hari["id"] and Decimal(c["balance"]) == Decimal("899.50") for c in listed["items"])
+    assert Decimal(listed["total_receivable"]) >= Decimal("899.50")
+
+
+def test_payment_cannot_exceed_balance(client: TestClient, shop: dict[str, Any]) -> None:
+    sita = _customer(client, shop, "Sita Didi")
+    assert _entry(client, shop, sita["id"], {"kind": "given", "amount": "500"}).status_code == 201
+    too_much = _entry(client, shop, sita["id"], {"kind": "received", "amount": "5000"})
+    assert too_much.status_code == 422 and too_much.json()["detail"]["code"] == "exceeds_balance"
+    exact = _entry(client, shop, sita["id"], {"kind": "received", "amount": "500"})
+    assert exact.status_code == 201 and Decimal(exact.json()["balance"]) == 0
+
+
+def test_idempotent_retry(client: TestClient, shop: dict[str, Any]) -> None:
+    ram = _customer(client, shop, "Ram Bahadur")
+    key = str(uuid.uuid4())
+    first = _entry(client, shop, ram["id"], {"kind": "given", "amount": "250"}, key=key)
+    again = _entry(client, shop, ram["id"], {"kind": "given", "amount": "250"}, key=key)
+    assert first.status_code == again.status_code == 201
+    assert Decimal(again.json()["balance"]) == 250 and len(again.json()["entries"]) == 1
+    different = _entry(client, shop, ram["id"], {"kind": "given", "amount": "999"}, key=key)
+    assert different.status_code == 422 and different.json()["detail"]["code"] == "idempotency_conflict"
+
+
+def test_duplicate_name_and_validation(client: TestClient, shop: dict[str, Any]) -> None:
+    _customer(client, shop, "Gopal")
+    dup = client.post(f"{shop['url']}/customers", json={"name": " gopal "}, headers=shop["owner"].headers)
+    assert dup.status_code == 409 and dup.json()["detail"]["code"] == "duplicate_name"
+    bad_phone = client.post(f"{shop['url']}/customers", json={"name": "X", "phone": "12345"}, headers=shop["owner"].headers)
+    assert bad_phone.status_code == 422
+    gopal = client.get(f"{shop['url']}/customers?q=gop", headers=shop["owner"].headers).json()["items"]
+    assert [c["name"] for c in gopal] == ["Gopal"]
+    edited = client.patch(f"{shop['url']}/customers/{gopal[0]['id']}", json={"name": "Gopal Shrestha", "phone": "9800000001"},
+                          headers=shop["owner"].headers)
+    assert edited.status_code == 200 and edited.json()["phone"] == "9800000001"
+    payment_on_given = _entry(client, shop, gopal[0]["id"], {"kind": "given", "amount": "1", "payment_method": "cash"})
+    assert payment_on_given.status_code == 422
+
+
+def test_credit_sale_and_void(client: TestClient, shop: dict[str, Any]) -> None:
+    kamal = _customer(client, shop, "Kamal")
+    sale = client.post(
+        f"{shop['url']}/transactions",
+        json={"type": "sale", "payment_method": "credit", "customer_id": kamal["id"], "party_name": "Kamal",
+              "items": [{"product_id": shop["sugar"], "quantity": "2"}], "discount": "20"},
+        headers=shop["staff"].headers | {"Idempotency-Key": str(uuid.uuid4())},
+    )
+    assert sale.status_code == 201, sale.text
+    tx = sale.json()
+    assert tx["payment_method"] == "credit" and tx["credit_customer_id"] == kamal["id"]
+    assert tx["credit_customer_name"] == "Kamal"
+
+    detail = client.get(f"{shop['url']}/customers/{kamal['id']}", headers=shop["owner"].headers).json()
+    assert Decimal(detail["balance"]) == Decimal("200.00")  # 2 × 110 − 20, from the database
+    entry = detail["entries"][0]
+    assert entry["transaction_id"] == tx["id"] and "Sugar" in entry["transaction_description"]
+
+    alone = client.post(f"{shop['url']}/credit-entries/{entry['id']}/void", json={"reason": "x"},
+                        headers=shop["owner"].headers)
+    assert alone.status_code == 409 and alone.json()["detail"]["code"] == "void_the_sale"
+
+    voided = client.post(f"{shop['url']}/transactions/{tx['id']}/void", json={"reason": "wrong customer"},
+                         headers=shop["owner"].headers)
+    assert voided.status_code == 200, voided.text
+    after = client.get(f"{shop['url']}/customers/{kamal['id']}", headers=shop["owner"].headers).json()
+    assert Decimal(after["balance"]) == 0 and after["entries"][0]["status"] == "voided"
+
+
+def test_credit_sale_needs_customer(client: TestClient, shop: dict[str, Any]) -> None:
+    headers = shop["owner"].headers | {"Idempotency-Key": str(uuid.uuid4())}
+    items = [{"product_id": shop["sugar"], "quantity": "1"}]
+    no_customer = client.post(f"{shop['url']}/transactions", json={"type": "sale", "payment_method": "credit", "items": items},
+                              headers=headers)
+    assert no_customer.status_code == 422
+    expense = client.post(
+        f"{shop['url']}/transactions",
+        json={"type": "expense", "amount": "10", "payment_method": "credit", "customer_id": str(uuid.uuid4())},
+        headers=shop["owner"].headers | {"Idempotency-Key": str(uuid.uuid4())},
+    )
+    assert expense.status_code == 422
+    ghost = client.post(
+        f"{shop['url']}/transactions",
+        json={"type": "sale", "payment_method": "credit", "customer_id": str(uuid.uuid4()), "items": items},
+        headers=shop["owner"].headers | {"Idempotency-Key": str(uuid.uuid4())},
+    )
+    assert ghost.status_code == 404 and ghost.json()["detail"]["code"] == "customer_not_found"
+    # The failed credit sale left no sale and moved no stock behind.
+    stock = client.get(f"{shop['url']}/products/{shop['sugar']}", headers=shop["owner"].headers).json()
+    assert Decimal(stock["quantity_on_hand"]) == 50  # opening 50; the voided credit sale gave its 2 back
+
+
+def test_roles_and_tenancy(client: TestClient, shop: dict[str, Any]) -> None:
+    mina = _customer(client, shop, "Mina")
+    by_staff = _entry(client, shop, mina["id"], {"kind": "given", "amount": "300"}, user=shop["staff"])
+    assert by_staff.status_code == 201
+    entry_id = by_staff.json()["entries"][0]["id"]
+    staff_void = client.post(f"{shop['url']}/credit-entries/{entry_id}/void", json={"reason": "x"},
+                             headers=shop["staff"].headers)
+    assert staff_void.status_code == 403
+    owner_void = client.post(f"{shop['url']}/credit-entries/{entry_id}/void", json={"reason": "typo"},
+                             headers=shop["owner"].headers)
+    assert owner_void.status_code == 200 and Decimal(owner_void.json()["balance"]) == 0
+
+    other = shop["other"]
+    assert client.get(f"{shop['url']}/customers", headers=other.headers).status_code == 404
+    assert client.get(f"{shop['other_url']}/customers/{mina['id']}", headers=other.headers).status_code == 404
+    sneaky = client.post(f"{shop['other_url']}/customers/{mina['id']}/entries", json={"kind": "given", "amount": "1"},
+                         headers=other.headers | {"Idempotency-Key": str(uuid.uuid4())})
+    assert sneaky.status_code == 404
+    assert as_user(other, "select * from public.customers where id = $1", uuid.UUID(mina["id"])) == []
+
+    with pytest.raises(asyncpg.PostgresError):
+        as_user(shop["owner"], "update public.credit_entries set amount = 1 where id = $1", uuid.UUID(entry_id))
+    with pytest.raises(asyncpg.PostgresError):
+        as_user(shop["owner"], "insert into public.customers (business_id, name, created_by) "
+                "select business_id, 'Direct', created_by from public.customers where id = $1", uuid.UUID(mina["id"]))
+
+
+def test_dashboard_shows_receivable(client: TestClient, shop: dict[str, Any]) -> None:
+    dash = client.get(f"{shop['url']}/dashboard", headers=shop["staff"].headers)
+    assert dash.status_code == 200, dash.text
+    credit = dash.json()["credit"]
+    listed = client.get(f"{shop['url']}/customers", headers=shop["owner"].headers).json()
+    assert credit["total_receivable"] == listed["total_receivable"]
+    assert credit["customers_owing"] == listed["customers_owing"] >= 1
+    assert credit["top"][0]["name"] == "Hari Dai"

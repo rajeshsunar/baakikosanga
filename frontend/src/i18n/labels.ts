@@ -19,6 +19,24 @@ export const labels = {
   navHisab: { ne: "हिसाब", en: "Books" },
   navBills: { ne: "बिल", en: "Bills" },
   navAssistant: { ne: "सहायक", en: "Assistant" },
+  navBaaki: { ne: "बाँकी", en: "Credit" },
+
+  // Customer credit (udhaaro / बाँकी)
+  customers: { ne: "ग्राहकहरू", en: "Customers" },
+  addCustomer: { ne: "नयाँ ग्राहक", en: "Add customer" },
+  toCollect: { ne: "उठाउन बाँकी", en: "To collect" },
+  creditGiven: { ne: "उधारो दिएँ", en: "Credit given" },
+  paymentReceived: { ne: "पैसा पाएँ", en: "Payment received" },
+  giveCredit: { ne: "उधारो दिनुहोस्", en: "Give credit" },
+  receivePayment: { ne: "भुक्तानी लिनुहोस्", en: "Receive payment" },
+  owes: { ne: "तिर्न बाँकी", en: "Owes" },
+  settled: { ne: "चुक्ता", en: "Settled" },
+  advance: { ne: "अग्रिम", en: "Advance" },
+  sendReminder: { ne: "सम्झाउनुहोस्", en: "Send reminder" },
+  creditHistory: { ne: "हिसाब-किताब", en: "History" },
+  chooseCustomer: { ne: "ग्राहक छान्नुहोस्", en: "Choose customer" },
+  searchCustomers: { ne: "ग्राहक खोज्नुहोस्", en: "Search customers" },
+  editDetails: { ne: "विवरण बदल्नुहोस्", en: "Edit details" },
 
   todaysSales: { ne: "आजको बिक्री", en: "Today's sales" },
   todaysExpenses: { ne: "आजको खर्च", en: "Today's expenses" },
@@ -268,6 +286,7 @@ export const paymentLabels = {
   qr_wallet: { ne: "QR / वालेट", en: "QR / wallet" },
   bank: { ne: "बैंक", en: "Bank" },
   other: { ne: "अन्य", en: "Other" },
+  credit: { ne: "उधारो", en: "On credit" },
 } satisfies Record<string, Label>;
 
 export const expenseCategoryLabels = {

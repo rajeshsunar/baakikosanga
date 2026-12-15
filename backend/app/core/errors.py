@@ -36,6 +36,14 @@ _KNOWN = {
     ),
     "calendar_out_of_range": (status.HTTP_422_UNPROCESSABLE_CONTENT, "Today's date is outside the app's calendar"),
     "invalid_bill": (status.HTTP_422_UNPROCESSABLE_CONTENT, "That bill isn't valid"),
+    "customer_not_found": (status.HTTP_404_NOT_FOUND, "Customer not found"),
+    "credit_entry_not_found": (status.HTTP_404_NOT_FOUND, "Credit entry not found"),
+    "invalid_customer": (status.HTTP_422_UNPROCESSABLE_CONTENT, "Those customer details aren't valid"),
+    "invalid_credit": (status.HTTP_422_UNPROCESSABLE_CONTENT, "That credit entry isn't valid"),
+    "exceeds_balance": (status.HTTP_422_UNPROCESSABLE_CONTENT, "This payment is more than the customer owes"),
+    "void_the_sale": (
+        status.HTTP_409_CONFLICT, "This credit came from a sale; void the sale instead",
+    ),
     "action_already_decided": (status.HTTP_409_CONFLICT, "This request was already confirmed or cancelled"),
     "idempotency_conflict": (
         status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -50,6 +58,9 @@ _CONSTRAINTS = {
     ),
     "product_categories_name_idx": (
         status.HTTP_409_CONFLICT, "duplicate_name", "A category with this name already exists",
+    ),
+    "customers_name_idx": (
+        status.HTTP_409_CONFLICT, "duplicate_name", "A customer with this name already exists",
     ),
     "products_business_id_category_id_fkey": (
         status.HTTP_422_UNPROCESSABLE_CONTENT, "category_not_found", "Category not found",

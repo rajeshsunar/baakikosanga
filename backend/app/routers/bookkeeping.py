@@ -22,7 +22,7 @@ from app.schemas.bookkeeping import (
     VoidIn,
 )
 from app.schemas.dashboard import DashboardOut
-from app.services import bookkeeping, export, inventory
+from app.services import bookkeeping, credit, export, inventory
 from app.services.identity import get_role
 
 router = APIRouter(prefix="/businesses/{business_id}", tags=["bookkeeping"])
@@ -34,6 +34,7 @@ async def read_dashboard(business_id: uuid.UUID, user: CurrentUser, db: UserDB) 
     return DashboardOut(
         stock=await inventory.stock_summary(db, business_id, role),
         money=await bookkeeping.money_dashboard(db, business_id, role),
+        credit=await credit.credit_summary(db, business_id),
     )
 
 

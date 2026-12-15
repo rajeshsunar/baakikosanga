@@ -193,7 +193,7 @@ The Hind rebuild will be lighter (700 vs Mukta's 800). If it looks too weak at s
 
 Recorded so they aren't lost, and so they aren't built (§4, §13):
 
-- **Customer credit / *udhaaro* tracking** — near-universal in Nepali kirana shops, and arguably what *बाँकी* ("balance / remaining") points to. The most likely first post-MVP feature.
+- ~~**Customer credit / *udhaaro* tracking**~~ — **built 2026-12-15** at the owner's request (migration 0009, `/baaki` screens): customers, an append-only credit ledger (credit given / payment received, owner-only void), sales on credit (`payment_method = credit`, linked to the customer in the same step; voiding the sale voids the credit), a payment can't exceed what is owed, and WhatsApp / SMS reminders. The assistant does not record credit yet.
 - VAT bills, VAT returns, IRD compliance automation — excluded by §4.
 - Offline sales with sync.
 - Payment-gateway integration.

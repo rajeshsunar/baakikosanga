@@ -30,7 +30,6 @@ from app.schemas.bookkeeping import (
     ExpenseCategory,
     IncomeCategory,
     PartyName,
-    PaymentMethod,
     TransactionCreate,
 )
 from app.schemas.identity import Role
@@ -46,6 +45,9 @@ from app.schemas.inventory import (
     Unit,
 )
 from app.services import bookkeeping, inventory
+
+# The assistant never records credit sales: they need a chosen customer.
+PaymentMethod = Literal["cash", "qr_wallet", "bank", "other"]
 
 ZERO = Decimal(0)
 
