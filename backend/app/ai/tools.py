@@ -32,6 +32,7 @@ from app.schemas.bookkeeping import (
     PartyName,
     TransactionCreate,
 )
+from app.schemas.credit import CreditEntryCreate, CustomerIn
 from app.schemas.identity import Role
 from app.schemas.inventory import (
     Money,
@@ -44,10 +45,11 @@ from app.schemas.inventory import (
     StockChange,
     Unit,
 )
-from app.services import bookkeeping, inventory
+from app.services import bookkeeping, credit, inventory
 
-# The assistant never records credit sales: they need a chosen customer.
 PaymentMethod = Literal["cash", "qr_wallet", "bank", "other"]
+# A sale can also be on credit (udhaaro): the customer pays later.
+SalePayment = Literal["cash", "qr_wallet", "bank", "other", "credit"]
 
 ZERO = Decimal(0)
 
@@ -143,7 +145,8 @@ class PurchaseLine(_Line):
 
 class RecordSaleArgs(_Args):
     items: Annotated[list[SaleLine], Field(min_length=1, max_length=20)]
-    payment_method: PaymentMethod = "cash"
+    payment_method: SalePayment = "cash"
+    customer_id: uuid.UUID | None = None
     customer_name: PartyName | None = None
     discount: Annotated[Money | None, Num] = None
     day: Day = "today"
@@ -168,6 +171,26 @@ class RecordIncomeArgs(_Args):
     amount: Annotated[Money, Num, Field(gt=0)]
     category: IncomeCategory = "other"
     note: Note | None = None
+    payment_method: PaymentMethod = "cash"
+    day: Day = "today"
+
+
+class FindCustomersArgs(_Args):
+    query: Annotated[str, Field(max_length=60)] = ""
+
+
+class CreditGivenArgs(_Args):
+    customer_id: uuid.UUID | None = None
+    customer_name: PartyName | None = None
+    amount: Annotated[Money, Num, Field(gt=0)]
+    note: Note | None = None
+    day: Day = "today"
+
+
+class CreditPaymentArgs(_Args):
+    customer_id: uuid.UUID | None = None
+    customer_name: PartyName | None = None
+    amount: Annotated[Money, Num, Field(gt=0)]
     payment_method: PaymentMethod = "cash"
     day: Day = "today"
 
@@ -197,6 +220,21 @@ _PAYMENT = {
     "type": "string",
     "enum": ["cash", "qr_wallet", "bank", "other"],
     "description": "How it was paid. qr_wallet = eSewa/Khalti/Fonepay QR. Default cash.",
+}
+_SALE_PAYMENT = {
+    "type": "string",
+    "enum": ["cash", "qr_wallet", "bank", "other", "credit"],
+    "description": "How it was paid. qr_wallet = eSewa/Khalti/Fonepay QR. credit = udhaaro (उधारो): the customer "
+    "pays later and it is added to what they owe; then the customer is required. Default cash.",
+}
+_CUSTOMER_ID = {
+    "type": "string",
+    "description": "customer_id exactly as returned by find_customers.",
+}
+_CUSTOMER_NAME = {
+    "type": "string",
+    "description": "Only when find_customers found no such customer: the new customer's name, written the way "
+    "the user reads (Devanagari for Nepali names). They are added as a new customer.",
 }
 _PRODUCT_ID = {
     "type": "string",
@@ -286,8 +324,12 @@ DEFINITIONS: dict[str, dict[str, Any]] = {
                         "required": ["quantity"],
                     },
                 },
-                "payment_method": _PAYMENT,
-                "customer_name": {"type": "string"},
+                "payment_method": _SALE_PAYMENT,
+                "customer_id": _CUSTOMER_ID,
+                "customer_name": {
+                    "type": "string",
+                    "description": "Who bought. For a credit sale use customer_id, or this for a new customer.",
+                },
                 "discount": {"type": "number", "description": "Rupees off the whole sale, if the user said so."},
                 "day": _DAY,
             },
@@ -355,6 +397,53 @@ DEFINITIONS: dict[str, dict[str, Any]] = {
             "required": ["amount", "category"],
         },
     },
+    "find_customers": {
+        "description": (
+            "Search the shop's credit customers (उधारो / बाँकी) by name or phone. Returns each one's customer_id, "
+            "name and balance (what they owe now; negative = paid in advance), and the total all customers owe. "
+            "With an empty query: the customers who owe the most. Use before any credit record and to answer "
+            "how much someone owes. If nothing matches, try the other script (Ram ↔ राम) or part of the name."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {"query": {"type": "string", "description": "Name or phone, or empty for top owing."}},
+        },
+    },
+    "record_credit_given": {
+        "description": (
+            "PROPOSE credit given to a customer (udhaaro diye): an amount they now owe, with what it was for in "
+            "note (the goods, e.g. 'चामल ५ केजी, तेल १ लिटर'). Use this when the user gives one amount. When "
+            "they list items with quantities from the product list, use record_sale with payment_method credit "
+            "instead, so stock goes down too."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "customer_id": _CUSTOMER_ID,
+                "customer_name": _CUSTOMER_NAME,
+                "amount": {"type": "number"},
+                "note": {"type": "string", "description": "What was taken on credit, in the user's words."},
+                "day": _DAY,
+            },
+            "required": ["amount"],
+        },
+    },
+    "record_credit_payment": {
+        "description": (
+            "PROPOSE money a customer paid back towards what they owe (baaki tiryo). Can't be more than they owe."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "customer_id": _CUSTOMER_ID,
+                "customer_name": {"type": "string", "description": "Only if you have no customer_id."},
+                "amount": {"type": "number"},
+                "payment_method": _PAYMENT,
+                "day": _DAY,
+            },
+            "required": ["amount"],
+        },
+    },
     "adjust_stock": {
         "description": (
             "PROPOSE a stock correction with no money involved: stock found/returned/opening (in) or damaged/"
@@ -390,10 +479,20 @@ DEFINITIONS: dict[str, dict[str, Any]] = {
     },
 }
 
-READ_TOOLS = ("find_products", "list_low_stock", "get_summary", "get_recent_transactions")
-WRITE_TOOLS = ("record_sale", "record_purchase", "record_expense", "record_income", "adjust_stock", "add_product")
-# Q18: staff can record sales and expenses through the assistant; the rest is owner-only.
-STAFF_TOOLS = (*READ_TOOLS, "record_sale", "record_expense")
+READ_TOOLS = ("find_products", "list_low_stock", "get_summary", "get_recent_transactions", "find_customers")
+CREDIT_TOOLS = ("record_credit_given", "record_credit_payment")
+WRITE_TOOLS = (
+    "record_sale",
+    "record_purchase",
+    "record_expense",
+    "record_income",
+    "adjust_stock",
+    "add_product",
+    *CREDIT_TOOLS,
+)
+# Q18: staff can record sales, expenses and customer credit through the
+# assistant (as on the screens); the rest is owner-only.
+STAFF_TOOLS = (*READ_TOOLS, "record_sale", "record_expense", *CREDIT_TOOLS)
 
 ARGS: dict[str, type[_Args]] = {
     "find_products": FindProductsArgs,
@@ -406,6 +505,9 @@ ARGS: dict[str, type[_Args]] = {
     "record_income": RecordIncomeArgs,
     "adjust_stock": AdjustStockArgs,
     "add_product": AddProductArgs,
+    "find_customers": FindCustomersArgs,
+    "record_credit_given": CreditGivenArgs,
+    "record_credit_payment": CreditPaymentArgs,
 }
 
 
@@ -539,7 +641,20 @@ async def get_recent_transactions(ctx: ToolContext, args: RecentArgs) -> dict[st
     }
 
 
+async def find_customers(ctx: ToolContext, args: FindCustomersArgs) -> dict[str, Any]:
+    found = await credit.list_customers(ctx.db, ctx.user, ctx.business_id, search=args.query or None)
+    return {
+        "match_count": len(found.items),
+        "total_receivable": _money(found.total_receivable),
+        "customers": [
+            {"customer_id": str(c.id), "name": c.name, "phone": c.phone, "balance": _money(c.balance)}
+            for c in found.items[:8]
+        ],
+    }
+
+
 READERS = {
+    "find_customers": find_customers,
     "find_products": find_products,
     "list_low_stock": list_low_stock,
     "get_summary": get_summary,
@@ -646,17 +761,28 @@ async def propose_sale(ctx: ToolContext, args: RecordSaleArgs) -> Proposal:
     discount = (args.discount or ZERO) + rounding
     if discount > subtotal:
         raise ToolFailure("invalid_arguments", "The discount is more than the sale total.")
-    data = {
+    customer = None
+    if args.payment_method == "credit":
+        customer = await _resolve_customer(ctx, args.customer_id, args.customer_name, allow_new=True)
+        if subtotal - discount <= 0:
+            raise ToolFailure("invalid_arguments", "A credit sale needs a total above zero.")
+    elif args.customer_id is not None:
+        raise ToolFailure("invalid_arguments", "customer_id is only for a credit sale (payment_method credit).")
+    data: dict[str, Any] = {
         "type": "sale",
         "items": items,
         "payment_method": args.payment_method,
-        "party_name": args.customer_name,
+        "party_name": customer["name"] if customer else args.customer_name,
         "discount": str(discount) if discount else None,
     }
-    _validated(TransactionCreate, data)
+    # A new customer has no id until confirmed: check the rest with a stand-in.
+    _validated(TransactionCreate, data | ({"customer_id": str(uuid.uuid4())} if customer else {}))
+    stored = dict(data)
+    if customer:
+        stored |= {"customer_id": customer["customer_id"], "new_customer_name": customer["new_name"]}
     return Proposal(
         "record_sale",
-        {**data, "day": args.day},
+        {**stored, "day": args.day},
         {
             "kind": "sale",
             "lines": lines,
@@ -664,7 +790,8 @@ async def propose_sale(ctx: ToolContext, args: RecordSaleArgs) -> Proposal:
             "discount": _money(discount),
             "total": _money(subtotal - discount),
             "payment_method": args.payment_method,
-            "party_name": args.customer_name,
+            "party_name": data["party_name"],
+            "customer": _customer_preview(customer, subtotal - discount) if customer else None,
             "day": args.day,
         },
     )
@@ -799,7 +926,103 @@ async def propose_product(ctx: ToolContext, args: AddProductArgs) -> Proposal:
     )
 
 
+async def _resolve_customer(
+    ctx: ToolContext, customer_id: uuid.UUID | None, customer_name: str | None, *, allow_new: bool
+) -> dict[str, Any]:
+    """An existing customer by id or name, or (allow_new) a new one to be
+    added on confirm. Several possible matches → ask the user which."""
+    if customer_id is not None:
+        try:
+            found = await credit.get_customer(ctx.db, ctx.user, ctx.business_id, customer_id)
+        except HTTPException:
+            raise ToolFailure(
+                "customer_not_found", "No customer with that customer_id here; call find_customers first."
+            ) from None
+        return {"customer_id": str(found.id), "name": found.name, "new_name": None, "balance": found.balance}
+    if not customer_name:
+        raise ToolFailure("customer_required", "Credit needs the customer: ask the user who it is for.")
+    matches = (await credit.list_customers(ctx.db, ctx.user, ctx.business_id, search=customer_name)).items
+    exact = [c for c in matches if c.name.casefold() == customer_name.casefold()]
+    match = exact[0] if exact else matches[0] if len(matches) == 1 else None
+    if match is not None:
+        return {"customer_id": str(match.id), "name": match.name, "new_name": None, "balance": match.balance}
+    if matches:
+        names = ", ".join(c.name for c in matches[:6])
+        raise ToolFailure("several_customers", f"Several customers match '{customer_name}': {names}. Ask which one.")
+    if not allow_new:
+        raise ToolFailure(
+            "customer_not_found",
+            f"No customer named '{customer_name}'. Try find_customers with the other script, or ask the user.",
+        )
+    return {"customer_id": None, "name": customer_name, "new_name": customer_name, "balance": ZERO}
+
+
+def _customer_preview(customer: dict[str, Any], change: Decimal) -> dict[str, Any]:
+    """`change`: + for credit given, − for a payment."""
+    return {
+        "customer_id": customer["customer_id"],
+        "name": customer["name"],
+        "new": customer["new_name"] is not None,
+        "balance_before": _money(customer["balance"]),
+        "balance_after": _money(customer["balance"] + change),
+    }
+
+
+async def propose_credit_given(ctx: ToolContext, args: CreditGivenArgs) -> Proposal:
+    customer = await _resolve_customer(ctx, args.customer_id, args.customer_name, allow_new=True)
+    entry = _validated(CreditEntryCreate, {"kind": "given", "amount": str(args.amount), "note": args.note})
+    return Proposal(
+        "record_credit_given",
+        {
+            "customer_id": customer["customer_id"],
+            "new_customer_name": customer["new_name"],
+            **entry.model_dump(mode="json", exclude={"occurred_at"}),
+            "day": args.day,
+        },
+        {
+            "kind": "credit_given",
+            "customer": _customer_preview(customer, args.amount),
+            "amount": _money(args.amount),
+            "note": args.note,
+            "day": args.day,
+        },
+    )
+
+
+async def propose_credit_payment(ctx: ToolContext, args: CreditPaymentArgs) -> Proposal:
+    customer = await _resolve_customer(ctx, args.customer_id, args.customer_name, allow_new=False)
+    owed = customer["balance"]
+    if owed <= 0:
+        raise ToolFailure("nothing_owed", f"{customer['name']} doesn't owe anything now.")
+    if args.amount > owed:
+        raise ToolFailure(
+            "exceeds_balance", f"{customer['name']} owes only {_money(owed)}; ask the user to check the amount."
+        )
+    entry = _validated(
+        CreditEntryCreate,
+        {"kind": "received", "amount": str(args.amount), "payment_method": args.payment_method},
+    )
+    return Proposal(
+        "record_credit_payment",
+        {
+            "customer_id": customer["customer_id"],
+            "new_customer_name": None,
+            **entry.model_dump(mode="json", exclude={"occurred_at"}),
+            "day": args.day,
+        },
+        {
+            "kind": "credit_payment",
+            "customer": _customer_preview(customer, -args.amount),
+            "amount": _money(args.amount),
+            "payment_method": args.payment_method,
+            "day": args.day,
+        },
+    )
+
+
 PROPOSERS = {
+    "record_credit_given": propose_credit_given,
+    "record_credit_payment": propose_credit_payment,
     "record_sale": propose_sale,
     "record_purchase": propose_purchase,
     "record_expense": propose_expense,
@@ -819,6 +1042,20 @@ def _occurred_at(day: str) -> datetime | None:
     return datetime.combine(yesterday, time(12), bs_calendar.NEPAL_TZ)
 
 
+async def _customer_for(
+    db: AsyncSession, user: AuthenticatedUser, business_id: uuid.UUID, args: dict[str, Any]
+) -> uuid.UUID:
+    """The proposal's customer; a new one is added now (unless someone added
+    the same name in the meantime)."""
+    if args.get("customer_id"):
+        return uuid.UUID(args["customer_id"])
+    name = args["new_customer_name"]
+    for existing in (await credit.list_customers(db, user, business_id, search=name)).items:
+        if existing.name.casefold() == name.casefold():
+            return existing.id
+    return (await credit.create_customer(db, user, business_id, CustomerIn(name=name))).id
+
+
 async def execute_action(
     db: AsyncSession,
     user: AuthenticatedUser,
@@ -826,16 +1063,31 @@ async def execute_action(
     action_id: uuid.UUID,
     tool_name: str,
     args: dict[str, Any],
-) -> tuple[Literal["transaction", "product"], uuid.UUID]:
+) -> tuple[Literal["transaction", "product", "customer"], uuid.UUID]:
     """Run a confirmed proposal through the normal services (which re-check
     roles, prices, stock and every other rule against current data)."""
     via = "assistant_text"
     if tool_name in ("record_sale", "record_purchase", "record_expense", "record_income"):
-        payload = {key: value for key, value in args.items() if key != "day"}
+        payload = {key: value for key, value in args.items() if key not in ("day", "new_customer_name")}
+        if payload.get("payment_method") == "credit":
+            payload["customer_id"] = str(await _customer_for(db, user, business_id, args))
         data = TransactionCreate.model_validate({**payload, "occurred_at": _occurred_at(args.get("day", "today"))})
         # The action id is the idempotency key: a repeated confirm can't record twice.
         created = await bookkeeping.create_transaction(db, user, business_id, data, action_id, via)
         return "transaction", created.id
+    if tool_name in CREDIT_TOOLS:
+        customer_id = await _customer_for(db, user, business_id, args)
+        entry = CreditEntryCreate.model_validate(
+            {
+                "kind": args["kind"],
+                "amount": args["amount"],
+                "payment_method": args.get("payment_method"),
+                "note": args.get("note"),
+                "occurred_at": _occurred_at(args.get("day", "today")),
+            }
+        )
+        await credit.record_entry(db, user, business_id, customer_id, entry, action_id, via)
+        return "customer", customer_id
     if tool_name == "adjust_stock":
         payload = dict(args)
         product_id = uuid.UUID(payload.pop("product_id"))

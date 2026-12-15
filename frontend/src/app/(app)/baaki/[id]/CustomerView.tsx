@@ -33,14 +33,14 @@ import { formatNPR } from "@/lib/money";
 import { paisaToDecimalString, parseMoneyInput, toPaisa } from "@/lib/quantity";
 import type { CreditEntry, CreditEntryInput, CreditKind, CustomerDetail, PaidBy } from "@/types/api";
 
-export function CustomerView({ id }: { id: string }) {
+export function CustomerView({ id, openForm }: { id: string; openForm?: CreditKind }) {
   const { t } = useLanguage();
   const api = useApi();
   const { base, isOwner } = useBusiness();
   const [customer, setCustomer] = useState<CustomerDetail | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [entryKind, setEntryKind] = useState<CreditKind | null>(null);
+  const [entryKind, setEntryKind] = useState<CreditKind | null>(openForm ?? null);
   const [editing, setEditing] = useState(false);
   const [voiding, setVoiding] = useState<CreditEntry | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
@@ -390,7 +390,7 @@ function EntryForm({
     <form onSubmit={submit} noValidate className="flex flex-col gap-4">
       <p className="text-body text-ink-muted">{customer.name}</p>
       <TextField
-        label={labels.amount}
+        label={kind === "given" ? { ne: "कति रकम उधारो?", en: "How much on credit?" } : { ne: "कति पैसा पाउनुभयो?", en: "How much was paid?" }}
         value={amount}
         onChange={(e) => setAmount(e.target.value)}
         inputMode="decimal"
@@ -399,6 +399,17 @@ function EntryForm({
         autoFocus
         error={amountError}
       />
+      {kind === "given" && (
+        <TextField
+          label={{ ne: "के सामान लगे?", en: "What was taken?" }}
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          maxLength={300}
+          optional
+          autoComplete="off"
+          placeholder={t({ ne: "जस्तै: चामल ५ केजी, तेल १ लिटर", en: "e.g. rice 5 kg, oil 1 litre" })}
+        />
+      )}
       {kind === "received" && (
         <>
           {!balanceIsZero(customer.balance) && (
@@ -443,15 +454,9 @@ function EntryForm({
           </p>
         )}
       </fieldset>
-      <TextField
-        label={labels.note}
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
-        maxLength={300}
-        optional
-        autoComplete="off"
-        placeholder={kind === "given" ? t({ ne: "जस्तै: चामल ५ केजी", en: "e.g. rice 5 kg" }) : undefined}
-      />
+      {kind === "received" && (
+        <TextField label={labels.note} value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} optional autoComplete="off" />
+      )}
       {after !== null && (
         <p className="flex items-baseline justify-between rounded-control bg-surface p-4 text-body">
           {t({ ne: "अब बाँकी", en: "New balance" })}

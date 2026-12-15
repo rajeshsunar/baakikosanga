@@ -460,6 +460,15 @@ export interface PreviewLine {
   short_of_stock: boolean;
 }
 
+/** The customer of a credit record; customer_id is null for one added on confirm. */
+export interface PreviewCustomer {
+  customer_id: string | null;
+  name: string;
+  new: boolean;
+  balance_before: string;
+  balance_after: string;
+}
+
 export type ActionPreview =
   | {
       kind: "sale" | "purchase";
@@ -469,6 +478,22 @@ export type ActionPreview =
       total: string;
       payment_method: PaymentMethod;
       party_name: string | null;
+      /** Credit sales only. */
+      customer?: PreviewCustomer | null;
+      day: "today" | "yesterday";
+    }
+  | {
+      kind: "credit_given";
+      customer: PreviewCustomer;
+      amount: string;
+      note: string | null;
+      day: "today" | "yesterday";
+    }
+  | {
+      kind: "credit_payment";
+      customer: PreviewCustomer;
+      amount: string;
+      payment_method: PaidBy;
       day: "today" | "yesterday";
     }
   | {
@@ -511,7 +536,7 @@ export interface PendingAction {
   status: ActionStatus;
   preview: ActionPreview;
   expires_at: string;
-  result_type: "transaction" | "product" | null;
+  result_type: "transaction" | "product" | "customer" | null;
   result_id: string | null;
 }
 

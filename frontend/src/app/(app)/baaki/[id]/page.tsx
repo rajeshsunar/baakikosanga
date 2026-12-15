@@ -1,11 +1,18 @@
 import { Suspense } from "react";
 import { CustomerView } from "./CustomerView";
 
-export default function Page({ params }: { params: Promise<{ id: string }> }) {
+// ?add=given|received opens that form straight away (from the credit book's buttons).
+export default function Page({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ add?: string | string[] }>;
+}) {
   return (
     <Suspense fallback={<p className="text-body text-ink-muted">…</p>}>
-      {params.then(({ id }) => (
-        <CustomerView id={id} />
+      {Promise.all([params, searchParams]).then(([{ id }, { add }]) => (
+        <CustomerView key={id} id={id} openForm={add === "given" || add === "received" ? add : undefined} />
       ))}
     </Suspense>
   );

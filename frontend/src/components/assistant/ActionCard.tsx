@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { CircleCheck, Clock, TriangleAlert, X } from "lucide-react";
+import { CircleCheck, Clock, TriangleAlert, UserPlus, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { useApi } from "@/hooks/useApi";
 import { useBusiness } from "@/hooks/useBusiness";
@@ -19,7 +19,7 @@ import {
 } from "@/i18n/labels";
 import { ApiError } from "@/lib/api";
 import { formatNPR, formatQuantity } from "@/lib/money";
-import type { ActionPreview, PendingAction } from "@/types/api";
+import type { ActionPreview, PendingAction, PreviewCustomer } from "@/types/api";
 
 /**
  * A record the assistant prepared. Nothing is saved until Confirm; Confirm
@@ -61,7 +61,9 @@ export function ActionCard({
       ? `/bookkeeping/${action.result_id}`
       : action.result_type === "product"
         ? `/inventory/${action.result_id}`
-        : null;
+        : action.result_type === "customer"
+          ? `/baaki/${action.result_id}`
+          : null;
 
   return (
     <section
@@ -129,6 +131,34 @@ function Row({ label, value, strong = false }: { label: Label | string; value: s
   );
 }
 
+/** Who, and what they will owe after this record. */
+function CustomerBalance({ customer }: { customer: PreviewCustomer }) {
+  const { t } = useLanguage();
+  return (
+    <div className="mt-3 rounded-control bg-rose-100 p-3">
+      <p className="flex items-center gap-2 text-body font-medium">
+        {customer.name}
+        {customer.new && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-caption text-terracotta-700">
+            <UserPlus aria-hidden className="size-3.5" />
+            {t({ ne: "नयाँ ग्राहक", en: "New customer" })}
+          </span>
+        )}
+      </p>
+      <dl className="mt-1 flex flex-col gap-0.5 text-caption">
+        <div className="flex justify-between gap-3">
+          <dt>{t({ ne: "अहिले बाँकी", en: "Owes now" })}</dt>
+          <dd className="tabular">{formatNPR(customer.balance_before.replace(/^-/, ""))}</dd>
+        </div>
+        <div className="flex justify-between gap-3 font-medium text-terracotta-700">
+          <dt>{t({ ne: "पछि बाँकी", en: "Will owe" })}</dt>
+          <dd className="tabular">{formatNPR(customer.balance_after.replace(/^-/, ""))}</dd>
+        </div>
+      </dl>
+    </div>
+  );
+}
+
 function PreviewView({ preview }: { preview: ActionPreview }) {
   const { t } = useLanguage();
   const day = (d: "today" | "yesterday") => t(d === "today" ? labels.today : labels.yesterday);
@@ -172,8 +202,28 @@ function PreviewView({ preview }: { preview: ActionPreview }) {
           {hasDiscount && <Row label={labels.discount} value={`− ${formatNPR(preview.discount)}`} />}
           <Row label={labels.total} value={formatNPR(preview.total)} strong />
           <Row label={labels.paymentMethod} value={t(paymentLabels[preview.payment_method])} />
-          {preview.party_name && <Row label={preview.kind === "sale" ? labels.customer : labels.supplier} value={preview.party_name} />}
+          {preview.party_name && !preview.customer && (
+            <Row label={preview.kind === "sale" ? labels.customer : labels.supplier} value={preview.party_name} />
+          )}
         </dl>
+        {preview.customer && <CustomerBalance customer={preview.customer} />}
+      </div>
+    );
+  }
+
+  if (preview.kind === "credit_given" || preview.kind === "credit_payment") {
+    const given = preview.kind === "credit_given";
+    return (
+      <div>
+        <h3 className="text-body-lg font-medium">
+          {t(given ? labels.creditGiven : labels.paymentReceived)} · {day(preview.day)}
+        </h3>
+        <dl className="mt-2 flex flex-col gap-1">
+          {given && preview.note && <Row label={{ ne: "सामान", en: "Goods" }} value={preview.note} />}
+          {!given && <Row label={labels.paymentMethod} value={t(paymentLabels[preview.payment_method])} />}
+          <Row label={labels.amount} value={`${given ? "+" : "−"} ${formatNPR(preview.amount)}`} strong />
+        </dl>
+        <CustomerBalance customer={preview.customer} />
       </div>
     );
   }

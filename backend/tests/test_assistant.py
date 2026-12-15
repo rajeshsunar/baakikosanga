@@ -201,7 +201,8 @@ def test_staff_get_only_sales_expenses_and_reads() -> None:
     staff = {d["function"]["name"] for d in tools.definitions("staff")}
     owner = {d["function"]["name"] for d in tools.definitions("owner")}
     assert staff == {
-        "find_products", "list_low_stock", "get_summary", "get_recent_transactions", "record_sale", "record_expense",
+        "find_products", "list_low_stock", "get_summary", "get_recent_transactions", "find_customers",
+        "record_sale", "record_expense", "record_credit_given", "record_credit_payment",
     }
     assert owner == staff | {"record_purchase", "record_income", "adjust_stock", "add_product"}
 

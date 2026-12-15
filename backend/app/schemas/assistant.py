@@ -34,7 +34,7 @@ class PendingActionOut(BaseModel):
     # prices and stock, never from the model's text.
     preview: dict[str, Any]
     expires_at: datetime
-    result_type: Literal["transaction", "product"] | None = None
+    result_type: Literal["transaction", "product", "customer"] | None = None
     result_id: uuid.UUID | None = None
 
 

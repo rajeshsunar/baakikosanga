@@ -348,6 +348,7 @@ def test_staff_get_only_sale_and_expense_tools(client: TestClient, shop: dict[st
     assert response.status_code == 200
     names = {tool["function"]["name"] for tool in model.calls[0]["tools"]}
     assert "record_purchase" not in names and "record_sale" in names
+    assert {"find_customers", "record_credit_given", "record_credit_payment"} <= names
     assert "not_allowed" in model.calls[1]["messages"][-1]["content"]
     assert response.json()["pending_actions"] == []
 
@@ -600,3 +601,117 @@ def test_voice_refuses_bad_recordings_and_strangers(client: TestClient, shop: di
     client.app.state.transcriber_factory = not_configured  # type: ignore[attr-defined]
     off = _transcribe(client, shop, _wav(1))
     assert off.status_code == 503 and off.json()["detail"]["code"] == "assistant_not_configured"
+
+
+# ── customer credit (उधारो) ──────────────────────────────────────────
+
+
+def _customer(client: TestClient, shop: dict[str, Any], customer_id: str) -> dict[str, Any]:
+    response = client.get(f"{shop['url']}/customers/{customer_id}", headers=shop["owner"].headers)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def _confirm(client: TestClient, shop: dict[str, Any], action: dict[str, Any], user: SupabaseUser | None = None) -> dict[str, Any]:
+    response = client.post(
+        f"{shop['url']}/assistant/actions/{action['id']}/confirm", headers=(user or shop["owner"]).headers
+    )
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_credit_sale_to_a_new_customer_adds_them_and_what_they_owe(client: TestClient, shop: dict[str, Any]) -> None:
+    name = f"राम {uuid.uuid4().hex[:6]}"
+    response, _ = _send(
+        client, shop, f"{name} lai 5 ota coke udhaaro",
+        [
+            call("find_customers", {"query": name}),
+            call("record_sale", {"items": [{"product_id": shop["coke"], "quantity": 5}], "payment_method": "credit",
+                                 "customer_name": name}),
+            say("नयाँ ग्राहक थपिनेछ। जाँचेर पक्का गर्नुहोस्।"),
+        ],
+    )
+    assert response.status_code == 200, response.text
+    action = response.json()["pending_actions"][0]
+    preview = action["preview"]
+    assert preview["payment_method"] == "credit" and preview["party_name"] == name
+    assert preview["customer"] == {"customer_id": None, "name": name, "new": True,
+                                   "balance_before": "0.00", "balance_after": "300.00"}
+    # Nothing is created before Confirm — not even the customer.
+    found = client.get(f"{shop['url']}/customers", params={"q": name}, headers=shop["owner"].headers).json()
+    assert found["items"] == []
+
+    result = _confirm(client, shop, action)
+    assert result["result_type"] == "transaction"
+    tx = client.get(f"{shop['url']}/transactions/{result['result_id']}", headers=shop["owner"].headers).json()
+    assert tx["payment_method"] == "credit" and tx["credit_customer_name"] == name
+    customer = _customer(client, shop, tx["credit_customer_id"])
+    assert customer["balance"] == "300.00"
+    assert customer["entries"][0]["transaction_id"] == result["result_id"]
+
+
+def test_credit_given_and_paid_back_by_the_assistant(client: TestClient, shop: dict[str, Any]) -> None:
+    name = f"Sita {uuid.uuid4().hex[:6]}"
+    created = client.post(f"{shop['url']}/customers", json={"name": name}, headers=shop["owner"].headers)
+    assert created.status_code == 201, created.text
+    customer_id = created.json()["id"]
+
+    def first_customer(m: list[dict[str, Any]]) -> str:
+        return last_tool_result(m)["customers"][0]["customer_id"]
+
+    # Credit with only an amount and what was taken.
+    response, _ = _send(
+        client, shop, f"{name} lai 1500 ko saman udhaaro, chamal ra tel",
+        [
+            call("find_customers", {"query": name}),
+            call("record_credit_given", lambda m: {"customer_id": first_customer(m), "amount": "१५००",
+                                                   "note": "चामल र तेल"}),
+            say("जाँचेर पक्का गर्नुहोस्।"),
+        ],
+    )
+    assert response.status_code == 200, response.text
+    action = response.json()["pending_actions"][0]
+    assert action["tool_name"] == "record_credit_given"
+    assert action["preview"]["kind"] == "credit_given" and action["preview"]["note"] == "चामल र तेल"
+    assert action["preview"]["customer"]["balance_after"] == "1500.00"
+    assert _customer(client, shop, customer_id)["balance"] == "0.00"  # not yet
+    result = _confirm(client, shop, action)
+    assert (result["result_type"], result["result_id"]) == ("customer", customer_id)
+    after = _customer(client, shop, customer_id)
+    assert after["balance"] == "1500.00" and after["entries"][0]["note"] == "चामल र तेल"
+    assert after["entries"][0]["created_via"] == "assistant_text"
+
+    # Paying back more than is owed goes back to the model, not into the books.
+    response, model = _send(
+        client, shop, f"{name} le 2000 tiryo",
+        [call("record_credit_payment", {"customer_id": customer_id, "amount": 2000}), say("कति तिर्नुभयो?")],
+    )
+    assert response.json()["pending_actions"] == []
+    assert "exceeds_balance" in model.calls[1]["messages"][-1]["content"]
+
+    # A payment by staff, by name.
+    response, _ = _send(
+        client, shop, f"{name} le 500 esewa ma tiryo",
+        [call("record_credit_payment", {"customer_name": name, "amount": 500, "payment_method": "qr_wallet"}),
+         say("जाँचेर पक्का गर्नुहोस्।")],
+        user=shop["staff"],
+    )
+    action = response.json()["pending_actions"][0]
+    assert action["preview"]["customer"]["balance_after"] == "1000.00"
+    _confirm(client, shop, action, user=shop["staff"])
+    after = _customer(client, shop, customer_id)
+    assert after["balance"] == "1000.00" and after["entries"][0]["payment_method"] == "qr_wallet"
+
+    # Confirming twice records once.
+    _confirm(client, shop, action, user=shop["staff"])
+    assert _customer(client, shop, customer_id)["balance"] == "1000.00"
+
+
+def test_a_payment_needs_a_known_customer(client: TestClient, shop: dict[str, Any]) -> None:
+    response, model = _send(
+        client, shop, "Nobody le 100 tiryo",
+        [call("record_credit_payment", {"customer_name": f"Nobody {uuid.uuid4().hex}", "amount": 100}),
+         say("कुन ग्राहक?")],
+    )
+    assert response.json()["pending_actions"] == []
+    assert "customer_not_found" in model.calls[1]["messages"][-1]["content"]

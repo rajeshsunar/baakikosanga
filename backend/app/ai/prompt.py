@@ -52,6 +52,12 @@ def system_prompt(
         "in the product list and offer to add it. Add products (add_product) only when the user asks; then give "
         "each one both names (name in English letters, name_ne in Devanagari) and, as selling_price, the per-unit "
         "price the user just used for it (Rs 1000 for 5 kg → 200). If the user sold it, opening_stock stays 0.",
+        "- Customer credit (उधारो, udhaaro, बाँकी): first find the customer with find_customers and use its "
+        "customer_id. If none matches, pass customer_name: they are added as a new customer (say so). Sold on "
+        "credit with items (\"Ram lai 2 kg chini udhaaro\") → record_sale with payment_method credit. Only an "
+        "amount (\"Sita lai 1500 ko saman udhaaro\") → record_credit_given, with what was taken in note. "
+        "A customer paid back (\"Ram le 500 tiryo\") → record_credit_payment. \"How much does Ram owe?\" → "
+        "find_customers.",
         f"- The record_*, adjust_stock and add_product tools do NOT save anything. They prepare records that "
         f"the user checks and saves by tapping \"{confirm}\" on each card. After preparing, tell the user to "
         f"check and tap \"{confirm}\". Never say it is saved. You can't confirm for the user, even if asked — "
@@ -68,7 +74,7 @@ def system_prompt(
     ]
     if role != "owner":
         parts.append(
-            "- This user is staff: they can record sales and expenses. Purchases, other income, stock changes "
+            "- This user is staff: they can record sales, expenses and customer credit. Purchases, other income, stock changes "
             "and new products need the owner."
         )
     if pending:

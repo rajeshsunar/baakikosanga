@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { HandCoins, Search, UserPlus } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, HandCoins, Search, UserPlus } from "lucide-react";
 import { BalanceText, CustomerAvatar } from "@/components/credit/CreditBits";
 import { CustomerForm } from "@/components/credit/CustomerForm";
+import { CustomerPicker } from "@/components/credit/CustomerPicker";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -17,7 +18,7 @@ import { labels } from "@/i18n/labels";
 import { useLanguage } from "@/i18n/language";
 import { bsLabelOf, nepalDateOf } from "@/lib/datetime";
 import { formatNPR } from "@/lib/money";
-import type { CustomerList } from "@/types/api";
+import type { CreditKind, CustomerList } from "@/types/api";
 
 /** The credit book: who owes how much, most first. */
 export function BaakiList() {
@@ -29,6 +30,8 @@ export function BaakiList() {
   const [data, setData] = useState<CustomerList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  // "Write credit" / "Got paid": pick the customer, then their form opens.
+  const [picking, setPicking] = useState<CreditKind | null>(null);
   const latest = useRef(0);
 
   useEffect(() => {
@@ -60,6 +63,17 @@ export function BaakiList() {
             })}
         </p>
       </section>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Button variant="secondary" onClick={() => setPicking("given")}>
+          <ArrowUpRight aria-hidden className="size-5 text-terracotta-700" />
+          {t({ ne: "उधारो लेख्नुहोस्", en: "Write credit" })}
+        </Button>
+        <Button onClick={() => setPicking("received")}>
+          <ArrowDownLeft aria-hidden className="size-5" />
+          {t(labels.paymentReceived)}
+        </Button>
+      </div>
 
       <div className="flex gap-3">
         <label className="relative block flex-1">
@@ -120,6 +134,12 @@ export function BaakiList() {
           </ul>
         </section>
       )}
+
+      <CustomerPicker
+        open={picking !== null}
+        onClose={() => setPicking(null)}
+        onPick={(customer) => router.push(`/baaki/${customer.id}?add=${picking}`)}
+      />
 
       <Sheet open={adding} onClose={() => setAdding(false)} title={labels.addCustomer}>
         {adding && (
