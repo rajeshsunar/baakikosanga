@@ -1,17 +1,27 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { ArrowRight, TriangleAlert } from "lucide-react";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
+import { Chip } from "@/components/ui/Chip";
 import { Sheet } from "@/components/ui/Sheet";
 import { TextField } from "@/components/ui/TextField";
 import { useApi } from "@/hooks/useApi";
 import { useBusiness } from "@/hooks/useBusiness";
-import { labels, reasonLabels, unitLabels, type Label } from "@/i18n/labels";
-import { formatQuantity } from "@/lib/money";
-import { fromApiQuantity, parseMoneyInput, parseQuantityInput, toDecimalString } from "@/lib/quantity";
-import type { Product, StockAction, StockChangeInput } from "@/types/api";
+import { labels, paymentLabels, reasonLabels, unitLabels, type Label } from "@/i18n/labels";
+import { createIdempotencyKeeper } from "@/lib/idempotency";
+import { formatNPR, formatQuantity } from "@/lib/money";
+import {
+  fromApiQuantity,
+  lineTotalPaisa,
+  paisaToDecimalString,
+  parseMoneyInput,
+  parseQuantityInput,
+  toDecimalString,
+  toPaisa,
+} from "@/lib/quantity";
+import type { PaidBy, Product, StockAction, StockChangeInput, TransactionDetail, TransactionInput } from "@/types/api";
 import { localName, useLanguage } from "@/i18n/language";
 
 type Reason = NonNullable<StockChangeInput["reason"]>;
@@ -22,6 +32,7 @@ const reasons: Record<StockAction, Reason[]> = {
   out: ["damage", "adjustment"],
   count: [],
 };
+const paidByOptions: PaidBy[] = ["cash", "qr_wallet", "bank", "other"];
 
 interface StockChangeSheetProps {
   product: Product;
@@ -53,11 +64,17 @@ function StockChangeForm({
 }) {
   const { t } = useLanguage();
   const api = useApi();
-  const { base } = useBusiness();
+  const { base, isOwner } = useBusiness();
+  // A purchase is a money record too, and only owners may record purchases
+  // (backend: record_transaction). Staff never get the purchase reason.
+  const reasonOptions = reasons[action].filter((value) => value !== "purchase" || isOwner);
   const [quantity, setQuantity] = useState("");
-  const [reason, setReason] = useState<Reason | undefined>(reasons[action][0]);
-  const [unitCost, setUnitCost] = useState(action === "in" ? (product.purchase_price ?? "") : "");
+  const [reason, setReason] = useState<Reason | undefined>(reasonOptions[0]);
+  const [unitCost, setUnitCost] = useState(action === "in" ? (product.purchase_price ?? "").replace(/\.00$/, "") : "");
+  const [payment, setPayment] = useState<PaidBy>("cash");
+  const [supplier, setSupplier] = useState("");
   const [note, setNote] = useState("");
+  const idempotencyKey = useRef(createIdempotencyKeeper());
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -67,7 +84,49 @@ function StockChangeForm({
   const invalid = quantity.trim() !== "" && (parsed === null || (action !== "count" && parsed === 0n));
   const next =
     parsed === null ? null : action === "count" ? parsed : action === "in" ? current + parsed : current - parsed;
-  const showCost = action === "in" && reason === "purchase";
+  // Stock in as a purchase: recorded as a real purchase in Hisab, which also adds the stock.
+  const isPurchase = action === "in" && reason === "purchase";
+  const parsedCost = isPurchase && unitCost.trim() ? parseMoneyInput(unitCost) : null;
+  const costInvalid = isPurchase && unitCost.trim() !== "" && parsedCost === null;
+  const purchaseTotal =
+    isPurchase && parsed !== null && !invalid && parsedCost !== null ? lineTotalPaisa(parsed, toPaisa(parsedCost)) : null;
+
+  async function submitPurchase(quantityThousandths: bigint) {
+    if (parsedCost === null || toPaisa(parsedCost) <= 0n) {
+      setError(t({ ne: "प्रति एकाइ खरिद मूल्य लेख्नुहोस्", en: "Enter the cost per unit" }));
+      return;
+    }
+    const body: TransactionInput = {
+      type: "purchase",
+      items: [{ product_id: product.id, quantity: toDecimalString(quantityThousandths), unit_price: parsedCost }],
+      payment_method: payment,
+      party_name: supplier.trim() || null,
+      note: note.trim() || null,
+    };
+    setSaving(true);
+    setError(null);
+    try {
+      const tx = await api<TransactionDetail>(`${base}/transactions`, {
+        method: "POST",
+        body,
+        headers: { "Idempotency-Key": idempotencyKey.current(body) },
+      });
+      // The purchase moved the stock; fetch the product for the new quantity.
+      const saved = await api<Product>(`${base}/products/${product.id}`);
+      const now = `${formatQuantity(saved.quantity_on_hand)} ${t(unit)}`;
+      onSaved(
+        saved,
+        `+${formatQuantity(toDecimalString(quantityThousandths))} ${t(unit)} → ${now}. ${t({
+          ne: `${formatNPR(tx.total_amount)} को खरिद हिसाबमा पनि लेखियो।`,
+          en: `Purchase of ${formatNPR(tx.total_amount)} recorded in Hisab too.`,
+        })}`,
+      );
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setSaving(false);
+    }
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -75,11 +134,7 @@ function StockChangeForm({
       setError(t({ ne: "मान्य परिमाण लेख्नुहोस् (जस्तै 2.5)", en: "Enter a quantity like 2.5" }));
       return;
     }
-    const cost = showCost && unitCost.trim() ? parseMoneyInput(unitCost) : null;
-    if (showCost && unitCost.trim() && cost === null) {
-      setError(t({ ne: "मान्य रकम लेख्नुहोस्", en: "Enter a valid cost" }));
-      return;
-    }
+    if (isPurchase) return submitPurchase(parsed);
 
     setSaving(true);
     setError(null);
@@ -88,7 +143,7 @@ function StockChangeForm({
         action,
         quantity: toDecimalString(parsed),
         reason: action === "count" ? undefined : reason,
-        unit_cost: cost,
+        unit_cost: null,
         note: note.trim() || null,
       };
       const saved = await api<Product>(`${base}/products/${product.id}/stock`, { method: "POST", body });
@@ -127,12 +182,12 @@ function StockChangeForm({
         autoFocus
       />
 
-      {reasons[action].length > 0 && (
+      {reasonOptions.length > 0 && (
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-1.5 flex flex-col">
             <span className="text-body font-medium">{t(labels.reason)}</span>
           </legend>
-          {reasons[action].map((value) => (
+          {reasonOptions.map((value) => (
             <label key={value} className="flex min-h-12 items-center gap-3 rounded-control bg-surface px-4">
               <input type="radio" name="reason" value={value} checked={reason === value}
                 onChange={() => setReason(value)} className="size-5 accent-terracotta-700" />
@@ -142,9 +197,22 @@ function StockChangeForm({
         </fieldset>
       )}
 
-      {showCost && (
-        <TextField label={labels.unitCost} value={unitCost} onChange={(e) => setUnitCost(e.target.value)}
-          inputMode="decimal" placeholder="रु" optional autoComplete="off" />
+      {isPurchase && (
+        <>
+          <TextField label={labels.unitCost} value={unitCost} onChange={(e) => setUnitCost(e.target.value)}
+            inputMode="decimal" placeholder="रु" autoComplete="off"
+            error={costInvalid ? t({ ne: "मान्य रकम लेख्नुहोस्", en: "Enter a valid cost" }) : undefined} />
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-1.5 text-body font-medium">{t(labels.paymentMethod)}</legend>
+            <div className="flex flex-wrap gap-2">
+              {paidByOptions.map((method) => (
+                <Chip key={method} active={payment === method} onClick={() => setPayment(method)} label={paymentLabels[method]} />
+              ))}
+            </div>
+          </fieldset>
+          <TextField label={labels.supplier} value={supplier} onChange={(e) => setSupplier(e.target.value)}
+            maxLength={120} optional autoComplete="off" />
+        </>
       )}
       <TextField label={labels.note} value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} optional autoComplete="off" />
 
@@ -157,13 +225,29 @@ function StockChangeForm({
             <span className={next < 0n ? "text-error-600" : undefined}>{formatQuantity(toDecimalString(next))}</span>
             <span className="text-body text-ink-muted">{t(unit)}</span>
           </p>
+          {purchaseTotal !== null && (
+            <p className="flex items-center justify-between gap-3 text-body">
+              <span>
+                {t({ ne: "खरिद", en: "Purchase" })}: {formatQuantity(toDecimalString(parsed!))} {t(unit)} × {formatNPR(parsedCost!)}
+              </span>
+              <span className="tabular font-medium">{formatNPR(paisaToDecimalString(purchaseTotal))}</span>
+            </p>
+          )}
+          {isPurchase && (
+            <p className="text-caption text-ink-muted">
+              {t({
+                ne: "यो खरिद हिसाबमा पनि लेखिन्छ — छुट्टै खर्च लेख्नु पर्दैन।",
+                en: "This is also recorded as a purchase in Hisab — no need to enter it again.",
+              })}
+            </p>
+          )}
           {next < 0n && (
             <p className="flex items-start gap-2 text-body text-error-600">
               <TriangleAlert aria-hidden className="mt-0.5 size-5 shrink-0" />
               <span>
                 {t({
-                  ne: `स्टक ${formatQuantity(toDecimalString(next))} ${unit.ne} हुनेछ। खरिद पछि लेख्न सक्नुहुन्छ।`,
-                  en: `Stock will go to ${formatQuantity(toDecimalString(next))} ${unit.en}. You can record the purchase later.`,
+                  ne: `स्टक ${formatQuantity(toDecimalString(next))} ${unit.ne} हुनेछ।`,
+                  en: `Stock will go to ${formatQuantity(toDecimalString(next))} ${unit.en}.`,
                 })}
               </span>
             </p>
@@ -177,7 +261,7 @@ function StockChangeForm({
         <Button variant="secondary" onClick={onCancel}>
           {t(labels.cancel)}
         </Button>
-        <Button type="submit" loading={saving} disabled={parsed === null || invalid}>
+        <Button type="submit" loading={saving} disabled={parsed === null || invalid || costInvalid}>
           {t(labels.confirm)}
         </Button>
       </div>

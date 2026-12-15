@@ -201,3 +201,46 @@ def test_dashboard_shows_receivable(client: TestClient, shop: dict[str, Any]) ->
     assert credit["total_receivable"] == listed["total_receivable"]
     assert credit["customers_owing"] == listed["customers_owing"] >= 1
     assert credit["top"][0]["name"] == "Hari Dai"
+
+
+def test_dashboard_profit_and_cash(client: TestClient, shop: dict[str, Any]) -> None:
+    """Today's profit and cash move by exactly what is recorded; staff see none of it."""
+    owner = shop["owner"].headers
+
+    def board() -> dict[str, Any]:
+        response = client.get(f"{shop['url']}/dashboard", headers=owner)
+        assert response.status_code == 200, response.text
+        return response.json()["money"]["today_profit_cash"]
+
+    def tx(body: dict[str, Any]) -> None:
+        response = client.post(f"{shop['url']}/transactions", json=body,
+                               headers=owner | {"Idempotency-Key": str(uuid.uuid4())})
+        assert response.status_code == 201, response.text
+
+    before = board()
+    sugar = [{"product_id": shop["sugar"], "quantity": "2"}]  # 2 × 110, cost 2 × 95
+    tx({"type": "sale", "payment_method": "cash", "items": sugar})
+    bina = _customer(client, shop, "Bina")
+    tx({"type": "sale", "payment_method": "credit", "customer_id": bina["id"], "items": sugar})
+    assert _entry(client, shop, bina["id"], {"kind": "received", "amount": "100", "payment_method": "cash"}).status_code == 201
+    tx({"type": "purchase", "payment_method": "cash", "items": [{"product_id": shop["sugar"], "quantity": "10",
+                                                                  "unit_price": "95"}]})
+    tx({"type": "expense", "category": "transport", "amount": "30"})
+    tx({"type": "income", "category": "commission", "amount": "15"})
+    after = board()
+
+    delta = {k: Decimal(after[k]) - Decimal(before[k]) for k in after if k != "unpriced_items"}
+    assert delta["cost_of_goods_sold"] == 380  # 4 × 95
+    assert delta["gross_profit"] == 60  # 440 − 380
+    assert delta["operating_profit"] == 45  # 60 + 15 − 30
+    assert delta["purchases"] == 950
+    assert delta["cash_sales"] == 220 and delta["credit_sales"] == 220 and delta["credit_received"] == 100
+    assert delta["cash_in"] == 335  # 220 + 15 + 100
+    assert delta["cash_out"] == 980  # 950 + 30
+    assert delta["net_cash"] == -645
+    assert after["unpriced_items"] == before["unpriced_items"]
+    assert Decimal(after["net_cash"]) == Decimal(after["cash_in"]) - Decimal(after["cash_out"])
+
+    staff = client.get(f"{shop['url']}/dashboard", headers=shop["staff"].headers).json()["money"]
+    assert all(value is None for value in staff["today_profit_cash"].values())
+    assert staff["today"]["purchases"] is None and staff["today"]["cost_of_goods_sold"] is None

@@ -269,11 +269,32 @@ export interface Summary {
   days: DaySummary[] | null;
 }
 
+/**
+ * Today's profit and cash for the owner's dashboard. Every field is null for staff.
+ *   gross_profit = sales − cost_of_goods_sold; operating_profit = gross_profit + income − expenses
+ *   cash_in = cash_sales (sales not on credit) + income + credit_received
+ *   cash_out = purchases + expenses; net_cash = cash_in − cash_out
+ */
+export interface TodayProfitCash {
+  purchases: string | null;
+  cost_of_goods_sold: string | null;
+  gross_profit: string | null;
+  operating_profit: string | null;
+  unpriced_items: number | null;
+  cash_sales: string | null;
+  credit_sales: string | null;
+  credit_received: string | null;
+  cash_in: string | null;
+  cash_out: string | null;
+  net_cash: string | null;
+}
+
 export interface Dashboard {
   stock: StockSummary;
   money: {
     today: Summary;
     recent: Transaction[];
+    today_profit_cash: TodayProfitCash;
   };
   credit: CreditSummary;
 }

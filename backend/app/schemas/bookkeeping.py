@@ -226,6 +226,35 @@ class Summary(BaseModel):
     days: list[DaySummary] | None
 
 
+class TodayProfitCash(BaseModel):
+    """Today's two views of the money, side by side on the owner's dashboard.
+
+    Profit (trading view, as in Summary):
+        gross_profit     = sales − cost_of_goods_sold
+        operating_profit = gross_profit + income − expenses
+    Cash (what actually came in and went out today):
+        cash_in  = cash_sales (sales not on credit) + income + credit_received
+        cash_out = purchases + expenses
+        net_cash = cash_in − cash_out
+    Owner only: every field is null for staff (D12).
+    """
+
+    purchases: DecimalStr | None = None
+    cost_of_goods_sold: DecimalStr | None = None
+    gross_profit: DecimalStr | None = None
+    operating_profit: DecimalStr | None = None
+    # Sale lines with no purchase price: profit may be overstated.
+    unpriced_items: int | None = None
+    cash_sales: DecimalStr | None = None
+    credit_sales: DecimalStr | None = None
+    # Payments customers made today on what they owe (credit_entries 'received').
+    credit_received: DecimalStr | None = None
+    cash_in: DecimalStr | None = None
+    cash_out: DecimalStr | None = None
+    net_cash: DecimalStr | None = None
+
+
 class MoneyDashboard(BaseModel):
     today: Summary
     recent: list[TransactionOut]
+    today_profit_cash: TodayProfitCash

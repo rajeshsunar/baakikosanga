@@ -31,6 +31,7 @@ from app.schemas.bookkeeping import (
     DaySummary,
     MoneyDashboard,
     Summary,
+    TodayProfitCash,
     TransactionCreate,
     TransactionDetailOut,
     TransactionItemOut,
@@ -518,7 +519,61 @@ async def money_dashboard(db: AsyncSession, business_id: uuid.UUID, role: Role) 
         )
     ).all()
     items = await _load_items(db, business_id, [row.Transaction.id for row in rows])
+    today_summary = await _summary(db, business_id, role, "day", today, today)
+    profit_cash = TodayProfitCash()
+    if role == "owner":
+        start, end = _day_start(today), _day_start(today + timedelta(days=1))
+        credit_sales = (
+            await db.execute(
+                select(func.coalesce(func.sum(Transaction.total_amount), 0)).where(
+                    Transaction.business_id == business_id,
+                    Transaction.status == "posted",
+                    Transaction.type == "sale",
+                    Transaction.payment_method == "credit",
+                    Transaction.occurred_at >= start,
+                    Transaction.occurred_at < end,
+                )
+            )
+        ).scalar_one()
+        credit_received = (
+            await db.execute(
+                select(func.coalesce(func.sum(CreditEntry.amount), 0)).where(
+                    CreditEntry.business_id == business_id,
+                    CreditEntry.status == "posted",
+                    CreditEntry.kind == "received",
+                    CreditEntry.occurred_at >= start,
+                    CreditEntry.occurred_at < end,
+                )
+            )
+        ).scalar_one()
+        profit_cash = today_profit_cash(today_summary, Decimal(credit_sales), Decimal(credit_received))
     return MoneyDashboard(
-        today=await _summary(db, business_id, role, "day", today, today),
+        today=today_summary,
         recent=[TransactionOut(**_transaction_out(row, items[row.Transaction.id])) for row in rows],
+        today_profit_cash=profit_cash,
+    )
+
+
+def today_profit_cash(today: Summary, credit_sales: Decimal, credit_received: Decimal) -> TodayProfitCash:
+    """Profit and cash for the owner's dashboard; formulas on TodayProfitCash."""
+    if today.purchases is None or today.cost_of_goods_sold is None:
+        return TodayProfitCash()  # staff: no cost, profit or purchases (D12)
+    credit_sales = credit_sales.quantize(ZERO)
+    credit_received = credit_received.quantize(ZERO)
+    gross_profit = today.sales - today.cost_of_goods_sold
+    cash_sales = today.sales - credit_sales
+    cash_in = cash_sales + today.income + credit_received
+    cash_out = today.purchases + today.expenses
+    return TodayProfitCash(
+        purchases=today.purchases,
+        cost_of_goods_sold=today.cost_of_goods_sold,
+        gross_profit=gross_profit,
+        operating_profit=gross_profit + today.income - today.expenses,
+        unpriced_items=today.unpriced_sale_lines,
+        cash_sales=cash_sales,
+        credit_sales=credit_sales,
+        credit_received=credit_received,
+        cash_in=cash_in,
+        cash_out=cash_out,
+        net_cash=cash_in - cash_out,
     )

@@ -19,6 +19,7 @@ import { labels } from "@/i18n/labels";
 import { formatNPR } from "@/lib/money";
 import { bsLabelOf, nepalToday } from "@/lib/datetime";
 import type { Dashboard } from "@/types/api";
+import { FitAmount, ProfitCashCard } from "./ProfitCashCard";
 import { useLanguage } from "@/i18n/language";
 
 // Today = the current day in Nepal time. Figures show "—" until loaded —
@@ -71,17 +72,28 @@ export default function DashboardPage() {
           )}
         </div>
         <div className="grid grid-cols-2 divide-x divide-white/20 border-t border-white/20 bg-black/5">
-          <div className="px-5 py-3">
+          <div className="min-w-0 px-5 py-3">
             <p className="text-caption text-white/80">{t(labels.todaysExpenses)}</p>
-            <p className="tabular text-body-lg font-medium">{money ? formatNPR(money.today.expenses) : "—"}</p>
+            <FitAmount text={money ? formatNPR(money.today.expenses) : "—"} />
           </div>
-          <Link href="/baaki" className="px-5 py-3 hover:bg-white/10">
-            <p className="flex items-center gap-1 text-caption text-white/80">
-              {t(labels.toCollect)}
-              <ChevronRight aria-hidden className="size-3.5" />
-            </p>
-            <p className="tabular text-body-lg font-medium">{credit ? formatNPR(credit.total_receivable) : "—"}</p>
-          </Link>
+          {isOwner ? (
+            // Restocking shows here; what customers owe moves to the profit/cash card.
+            <Link href="/bookkeeping" className="min-w-0 px-5 py-3 hover:bg-white/10">
+              <p className="flex items-center gap-1 text-caption text-white/80">
+                {t(labels.dashTodaysPurchases)}
+                <ChevronRight aria-hidden className="size-3.5" />
+              </p>
+              <FitAmount text={money?.today.purchases ? formatNPR(money.today.purchases) : "—"} />
+            </Link>
+          ) : (
+            <Link href="/baaki" className="px-5 py-3 hover:bg-white/10">
+              <p className="flex items-center gap-1 text-caption text-white/80">
+                {t(labels.toCollect)}
+                <ChevronRight aria-hidden className="size-3.5" />
+              </p>
+              <p className="tabular text-body-lg font-medium">{credit ? formatNPR(credit.total_receivable) : "—"}</p>
+            </Link>
+          )}
         </div>
       </section>
 
@@ -98,6 +110,8 @@ export default function DashboardPage() {
           <QuickAction icon={FileText} label={labels.bills} tone="mint" onClick={() => router.push("/bills")} />
         </div>
       </section>
+
+      {isOwner && money?.today_profit_cash && <ProfitCashCard today={money.today} view={money.today_profit_cash} receivable={credit?.total_receivable ?? null} />}
 
       {error && <Alert tone="error">{error}</Alert>}
 

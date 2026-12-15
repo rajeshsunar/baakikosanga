@@ -1,7 +1,7 @@
 """Validation of sales / purchases / income / expenses, before any database."""
 
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -9,8 +9,8 @@ import pytest
 from pydantic import ValidationError
 
 from app.core.errors import http_error_from_db
-from app.schemas.bookkeeping import TransactionCreate, VoidIn
-from app.services.bookkeeping import request_hash
+from app.schemas.bookkeeping import Summary, TransactionCreate, VoidIn
+from app.services.bookkeeping import request_hash, today_profit_cash
 from tests.test_errors import db_error
 
 PRODUCT = "00000000-0000-0000-0000-000000000001"
@@ -109,3 +109,36 @@ def test_no_float_in_money_code() -> None:
         source = path.read_text(encoding="utf-8")
         # float(...), annotations like `: float` / `-> float` / `float |`.
         assert not re.search(r"\bfloat\s*\(|:\s*float\b|->\s*float\b|\bfloat\s*\|", source), path
+
+
+# ── dashboard: today's profit and cash ──────────────────────────────
+
+
+def _today(**owner: str | int | None) -> Summary:
+    fields: dict[str, object] = {
+        "purchases": None, "money_in": None, "money_out": None,
+        "cost_of_goods_sold": None, "profit": None, "unpriced_sale_lines": None,
+    } | owner
+    return Summary(period="day", start_date=date(2026, 12, 15), end_date=date(2026, 12, 15), bs_year=2083,
+                   bs_month=8, bs_day=30, sales=Decimal("1000"), income=Decimal("50"), expenses=Decimal("120"),
+                   transaction_count=5, days=None, **fields)
+
+
+def test_profit_and_cash_formulas() -> None:
+    out = today_profit_cash(
+        _today(purchases="2000", cost_of_goods_sold="700", unpriced_sale_lines=1),
+        credit_sales=Decimal("300"), credit_received=Decimal("200"),
+    )
+    assert out.gross_profit == Decimal("300")  # 1000 − 700
+    assert out.operating_profit == Decimal("230")  # 300 + 50 − 120
+    assert out.cash_sales == Decimal("700")  # 1000 − 300 on credit
+    assert out.cash_in == Decimal("950")  # 700 + 50 + 200
+    assert out.cash_out == Decimal("2120")  # 2000 + 120
+    assert out.net_cash == Decimal("-1170")
+    assert out.unpriced_items == 1 and out.purchases == Decimal("2000")
+    assert out.model_dump(mode="json")["net_cash"] == "-1170.00"
+
+
+def test_profit_and_cash_hidden_from_staff() -> None:
+    out = today_profit_cash(_today(), credit_sales=Decimal("0"), credit_received=Decimal("0"))
+    assert all(value is None for value in out.model_dump().values())

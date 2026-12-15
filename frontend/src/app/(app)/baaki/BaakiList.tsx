@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowDownLeft, ArrowUpRight, HandCoins, Search, UserPlus } from "lucide-react";
 import { BalanceText, CustomerAvatar } from "@/components/credit/CreditBits";
+import { CreditChoiceSheet } from "@/components/credit/CreditChoiceSheet";
 import { CustomerForm } from "@/components/credit/CustomerForm";
 import { CustomerPicker } from "@/components/credit/CustomerPicker";
 import { Alert } from "@/components/ui/Alert";
@@ -18,7 +19,7 @@ import { labels } from "@/i18n/labels";
 import { useLanguage } from "@/i18n/language";
 import { bsLabelOf, nepalDateOf } from "@/lib/datetime";
 import { formatNPR } from "@/lib/money";
-import type { CreditKind, CustomerList } from "@/types/api";
+import type { CreditKind, Customer, CustomerList } from "@/types/api";
 
 /** The credit book: who owes how much, most first. */
 export function BaakiList() {
@@ -32,6 +33,7 @@ export function BaakiList() {
   const [adding, setAdding] = useState(false);
   // "Write credit" / "Got paid": pick the customer, then their form opens.
   const [picking, setPicking] = useState<CreditKind | null>(null);
+  const [choosingFor, setChoosingFor] = useState<Customer | null>(null);
   const latest = useRef(0);
 
   useEffect(() => {
@@ -138,7 +140,21 @@ export function BaakiList() {
       <CustomerPicker
         open={picking !== null}
         onClose={() => setPicking(null)}
-        onPick={(customer) => router.push(`/baaki/${customer.id}?add=${picking}`)}
+        onPick={(customer) => {
+          if (picking === "given") {
+            // Credit: goods from stock, or just an amount — the shopkeeper chooses.
+            setPicking(null);
+            setChoosingFor(customer);
+          } else {
+            router.push(`/baaki/${customer.id}?add=${picking}`);
+          }
+        }}
+      />
+
+      <CreditChoiceSheet
+        customer={choosingFor}
+        onClose={() => setChoosingFor(null)}
+        onAmountOnly={(customerId) => router.push(`/baaki/${customerId}?add=given`)}
       />
 
       <Sheet open={adding} onClose={() => setAdding(false)} title={labels.addCustomer}>

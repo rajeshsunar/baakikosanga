@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Ban, ChevronLeft, ChevronRight, ReceiptText } from "lucide-react";
+import { Ban, ChevronLeft, ChevronRight, ReceiptText, TriangleAlert } from "lucide-react";
 import { BillCustomerFields, cleanPhone, panValid, phoneValid, type CustomerValues } from "@/components/bills/BillCustomerFields";
 import { billErrorMessage } from "@/components/bills/billErrors";
 import { describeTransaction } from "@/components/bookkeeping/TransactionRow";
@@ -19,8 +19,8 @@ import { ApiError } from "@/lib/api";
 import { formatBS, formatNepalDateTime, formatNepalTime, nepalDateOf, formatAD } from "@/lib/datetime";
 import { formatNPR, formatQuantity } from "@/lib/money";
 import { paisaToDecimalString, toPaisa } from "@/lib/quantity";
-import type { BillDetail, TransactionDetail } from "@/types/api";
-import { useLanguage } from "@/i18n/language";
+import type { BillDetail, Product, TransactionDetail } from "@/types/api";
+import { localName, useLanguage } from "@/i18n/language";
 
 export function TransactionView({ id, justSaved }: { id: string; justSaved: boolean }) {
   const { t } = useLanguage();
@@ -31,6 +31,8 @@ export function TransactionView({ id, justSaved }: { id: string; justSaved: bool
   const [error, setError] = useState<string | null>(null);
   const [voiding, setVoiding] = useState(false);
   const [billing, setBilling] = useState(false);
+  // Products this sale just took to (or below) their low-stock level.
+  const [lowStock, setLowStock] = useState<Product[]>([]);
 
   useEffect(() => {
     api<TransactionDetail>(`${base}/transactions/${id}`).then(setTx, (caught: unknown) => {
@@ -38,6 +40,25 @@ export function TransactionView({ id, justSaved }: { id: string; justSaved: bool
       else setError(caught instanceof Error ? caught.message : String(caught));
     });
   }, [api, base, id]);
+
+  const soldIds = justSaved && tx?.type === "sale" && tx.status !== "voided"
+    ? tx.items.flatMap((item) => (item.product_id ? [item.product_id] : [])).join(",")
+    : "";
+  useEffect(() => {
+    if (!soldIds) return;
+    const sold = new Set(soldIds.split(","));
+    let cancelled = false;
+    // A warning only: if it fails, the sale is still saved, so stay quiet.
+    api<Product[]>(`${base}/products?low_stock=true`).then(
+      (rows) => {
+        if (!cancelled) setLowStock(rows.filter((product) => sold.has(product.id) && product.track_stock));
+      },
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [api, base, soldIds]);
 
   const back = (
     <Link href="/bookkeeping" className="inline-flex min-h-12 items-center gap-1 self-start text-body text-terracotta-700">
@@ -78,6 +99,36 @@ export function TransactionView({ id, justSaved }: { id: string; justSaved: bool
         <Alert tone="success">
           {t({ ne: "सेभ भयो", en: "Saved" })}: {describeTransaction(tx, t)}, {formatNPR(tx.total_amount)}
         </Alert>
+      )}
+
+      {justSaved && !voided && lowStock.length > 0 && (
+        <div role="status" className="flex items-start gap-3 rounded-control bg-yellow-100 p-4 text-body text-ink">
+          <TriangleAlert aria-hidden className="mt-0.5 size-5 shrink-0 text-terracotta-700" />
+          <div className="flex flex-1 flex-col gap-1">
+            <p className="font-medium">{t({ ne: "स्टक कम भयो", en: "Low stock" })}</p>
+            <ul className="flex flex-col">
+              {lowStock.map((product) => {
+                const left = `${formatQuantity(product.quantity_on_hand)} ${t(unitLabels[product.unit])}`;
+                return (
+                  <li key={product.id}>
+                    <Link
+                      href={`/inventory/${product.id}`}
+                      className="flex min-h-12 items-center justify-between gap-2 text-terracotta-700 underline"
+                    >
+                      <span>
+                        {t(localName(product))} —{" "}
+                        <span className="tabular">
+                          {t({ ne: `अब ${left} मात्र बाँकी`, en: `only ${left} left` })}
+                        </span>
+                      </span>
+                      <ChevronRight aria-hidden className="size-5 shrink-0" />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </div>
       )}
 
       <section className="flex flex-col gap-1 rounded-card bg-surface p-4">

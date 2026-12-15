@@ -14,6 +14,7 @@ import {
   ShoppingCart,
 } from "lucide-react";
 import { BalanceText, CustomerAvatar, balanceIsNegative, balanceIsZero } from "@/components/credit/CreditBits";
+import { CreditChoiceSheet } from "@/components/credit/CreditChoiceSheet";
 import { CustomerForm } from "@/components/credit/CustomerForm";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
@@ -42,6 +43,8 @@ export function CustomerView({ id, openForm }: { id: string; openForm?: CreditKi
   const [error, setError] = useState<string | null>(null);
   const [entryKind, setEntryKind] = useState<CreditKind | null>(openForm ?? null);
   const [editing, setEditing] = useState(false);
+  // "Credit given": first choose goods from stock or just an amount.
+  const [choosing, setChoosing] = useState(false);
   const [voiding, setVoiding] = useState<CreditEntry | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
 
@@ -125,7 +128,7 @@ export function CustomerView({ id, openForm }: { id: string; openForm?: CreditKi
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <Button variant="secondary" onClick={() => setEntryKind("given")}>
+          <Button variant="secondary" onClick={() => setChoosing(true)}>
             <ArrowUpRight aria-hidden className="size-5 text-terracotta-700" />
             {t(labels.creditGiven)}
           </Button>
@@ -134,14 +137,6 @@ export function CustomerView({ id, openForm }: { id: string; openForm?: CreditKi
             {t(labels.paymentReceived)}
           </Button>
         </div>
-
-        <Link
-          href={`/bookkeeping/new?type=sale&credit=${customer.id}`}
-          className="flex min-h-12 items-center justify-center gap-2 rounded-control bg-sage-50 text-body font-medium text-sage-700"
-        >
-          <ShoppingCart aria-hidden className="size-5" />
-          {t({ ne: "सामान उधारोमा बेच्नुहोस्", en: "Sell items on credit" })}
-        </Link>
 
         {owes && customer.phone && <Reminders name={customer.name} phone={customer.phone} balance={customer.balance} />}
       </section>
@@ -184,6 +179,15 @@ export function CustomerView({ id, openForm }: { id: string; openForm?: CreditKi
           />
         )}
       </Sheet>
+
+      <CreditChoiceSheet
+        customer={choosing ? customer : null}
+        onClose={() => setChoosing(false)}
+        onAmountOnly={() => {
+          setChoosing(false);
+          setEntryKind("given");
+        }}
+      />
 
       <Sheet open={editing} onClose={() => setEditing(false)} title={labels.editDetails}>
         {editing && (

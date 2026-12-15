@@ -425,3 +425,6 @@ def test_history_pages_and_dashboard(client: TestClient, shop: dict[str, Any]) -
     assert set(board) == {"stock", "money", "credit"}
     assert len(board["money"]["recent"]) == 5 and board["money"]["today"]["period"] == "day"
     assert Decimal(board["money"]["today"]["expenses"]) >= Decimal("36")
+    cash = board["money"]["today_profit_cash"]
+    assert Decimal(cash["cash_out"]) == Decimal(cash["purchases"]) + Decimal(board["money"]["today"]["expenses"])
+    assert Decimal(cash["operating_profit"]) == Decimal(board["money"]["today"]["profit"])
