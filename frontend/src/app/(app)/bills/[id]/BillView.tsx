@@ -62,7 +62,9 @@ export function BillView({ id, justSaved }: { id: string; justSaved: boolean }) 
   }
 
   const cancelled = bill.status === "cancelled";
-  const fileName = `bill-${bill.bill_number.replace("/", "-")}.pdf`;
+  // Language and paper in the name: phones keep earlier downloads, and a file
+  // with the same name could open the old copy instead of the one just made.
+  const fileName = `bill-${bill.bill_number.replaceAll("/", "-")}-${billLanguage}-${paper}.pdf`;
 
   /** Fetches the PDF as the signed-in user (the API needs the token, so a plain link won't do). */
   async function fetchPdf(): Promise<string> {
