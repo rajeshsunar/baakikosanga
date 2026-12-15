@@ -50,7 +50,7 @@ export default function DashboardPage() {
         <div className="min-w-0">
           <h1 id="greeting" className="text-title">
             {t({ ne: "नमस्ते", en: "Hello" })}
-            {firstName ? `, ${firstName}` : ""} 🙏
+            {firstName ? `, ${firstName}` : ""}
           </h1>
           <p className="truncate text-body text-ink-muted">{t({ ne: business.name_ne || business.name, en: business.name })}</p>
         </div>

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Package, Plus, Search } from "lucide-react";
+import { ListChecks, Package, Plus, Search } from "lucide-react";
 import { ProductRow } from "@/components/inventory/ProductRow";
 import { Alert } from "@/components/ui/Alert";
 import { Chip } from "@/components/ui/Chip";
@@ -83,6 +83,26 @@ export function InventoryList() {
           </Link>
         )}
       </div>
+
+      {isOwner && (
+        <Link
+          href="/inventory/catalog"
+          className="flex min-h-16 items-center gap-3 rounded-card bg-mint-100 px-4 py-3 text-ink"
+        >
+          <ListChecks aria-hidden className="size-7 shrink-0 text-sage-700" />
+          <span className="flex flex-col">
+            <span className="text-body-lg font-medium">
+              {t({ ne: "तयार सूचीबाट छिटो थप्नुहोस्", en: "Quick add from the ready list" })}
+            </span>
+            <span className="text-caption text-ink-muted">
+              {t({
+                ne: "चिनी, चामल, वाइवाइ, लेज… मूल्य सहित — थिच्नुहोस् र थप्नुहोस्",
+                en: "Sugar, rice, Wai Wai, Lays… with prices — just tap to add",
+              })}
+            </span>
+          </span>
+        </Link>
+      )}
 
       <label className="relative block">
         <span className="sr-only">
