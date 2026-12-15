@@ -108,6 +108,15 @@ export function ProfitCashCard({ today, view, receivable }: { today: Summary; vi
           </span>
         </Link>
       )}
+      {view.payables && !isZero(view.payables) && (
+        <Link href="/bookkeeping/payables" className="flex min-h-12 items-center justify-between gap-2 border-t border-sage-300/40 px-4 py-2 hover:bg-sage-50">
+          <span className="text-body text-ink-muted">{t({ ne: "खरिदमा तिर्न बाँकी", en: "You owe on purchases" })}</span>
+          <span className="flex shrink-0 items-center gap-1 tabular text-body font-medium text-error-600">
+            {formatNPR(view.payables)}
+            <ChevronRight aria-hidden className="size-4" />
+          </span>
+        </Link>
+      )}
     </section>
   );
 }

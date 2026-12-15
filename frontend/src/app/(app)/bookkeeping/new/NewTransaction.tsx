@@ -11,6 +11,7 @@ import { CustomerPicker } from "@/components/credit/CustomerPicker";
 import { Alert } from "@/components/ui/Alert";
 import { LabelText } from "@/components/ui/LabelText";
 import { Button } from "@/components/ui/Button";
+import { PAID_IN_FULL, PaidNowField, paidNowAmount, paidNowErrorText, type PaidNowValue } from "@/components/bookkeeping/PaidNow";
 import { Chip } from "@/components/ui/Chip";
 import { SelectField } from "@/components/ui/SelectField";
 import { Sheet } from "@/components/ui/Sheet";
@@ -125,6 +126,8 @@ function TransactionForm({ type, withBill, creditFor }: { type: TransactionType;
   const [creditCustomer, setCreditCustomer] = useState<Customer | null>(null);
   const [customerPickerOpen, setCustomerPickerOpen] = useState(false);
   const onCredit = payment === "credit";
+  // Purchases: paid in full, in part, or later.
+  const [paidNow, setPaidNow] = useState<PaidNowValue>(PAID_IN_FULL);
 
   useEffect(() => {
     if (!creditFor) return;
@@ -169,8 +172,13 @@ function TransactionForm({ type, withBill, creditFor }: { type: TransactionType;
   const total = discountValid ? subtotal - discountPaisa : subtotal;
   const billValid = !makeBill || (panValid(customerPan) && phoneValid(customerPhone));
   const creditValid = !onCredit || (creditCustomer !== null && total > 0n);
+  const paidNowResult = type === "purchase" ? paidNowAmount(paidNow, total) : {};
   const formValid =
-    (withItems ? lines.length > 0 && parsedLines.every((p) => p.valid) : amountValid) && discountValid && billValid && creditValid;
+    (withItems ? lines.length > 0 && parsedLines.every((p) => p.valid) : amountValid) &&
+    discountValid &&
+    billValid &&
+    creditValid &&
+    !paidNowResult.error;
   const occurredOn = when === "today" ? today : when === "yesterday" ? addDays(today, -1) : otherDate;
   const dateValid = /^\d{4}-\d{2}-\d{2}$/.test(occurredOn) && occurredOn <= today;
 
@@ -200,6 +208,10 @@ function TransactionForm({ type, withBill, creditFor }: { type: TransactionType;
       note: note.trim() || null,
     };
     if (onCredit && creditCustomer) body.customer_id = creditCustomer.id;
+    if (type === "purchase" && paidNowResult.amount !== undefined) {
+      body.amount_paid = paidNowResult.amount;
+      if (paidNow.mode === "later") body.payment_method = "other";
+    }
     // Today = "now" on the server. Other days: noon Nepal time, safely inside that day.
     if (occurredOn !== today) body.occurred_at = `${occurredOn}T12:00:00+05:45`;
     if (withItems) {
@@ -370,7 +382,15 @@ function TransactionForm({ type, withBill, creditFor }: { type: TransactionType;
         </>
       )}
 
-      <fieldset className="flex flex-col gap-2">
+      {type === "purchase" && (
+        <>
+          <PaidNowField value={paidNow} onChange={setPaidNow} totalPaisa={lines.length > 0 ? total : null} />
+          {showErrors && paidNowResult.error && (
+            <p className="text-body text-error-600">{t(paidNowErrorText(paidNowResult.error))}</p>
+          )}
+        </>
+      )}
+      <fieldset className={`flex flex-col gap-2 ${type === "purchase" && paidNow.mode === "later" ? "hidden" : ""}`}>
         <legend className="mb-1.5 text-body font-medium">{t(labels.paymentMethod)}</legend>
         <div className="flex flex-wrap gap-2">
           {(Object.keys(paymentLabels) as PaymentMethod[])
@@ -579,8 +599,19 @@ function TransactionForm({ type, withBill, creditFor }: { type: TransactionType;
                   {customerPan.trim() && ` · ${t(labels.customerPan)}: ${customerPan.trim()}`}
                 </p>
               )}
+              {type === "purchase" && paidNowResult.amount !== undefined && (
+                <p className="flex justify-between rounded-control bg-yellow-100 px-3 py-2 text-body">
+                  {t({ ne: "तिर्न बाँकी", en: "Still to pay" })}
+                  <span className="tabular font-medium">
+                    {formatNPR(paisaToDecimalString(total - toPaisa(paidNowResult.amount)))}
+                  </span>
+                </p>
+              )}
               <p className="text-caption text-ink-muted">
-                {t(paymentLabels[payment])} · {t(dateLabel)} ({formatAD(occurredOn)})
+                {type === "purchase" && paidNow.mode === "later"
+                  ? t({ ne: "पछि तिर्ने", en: "Pay later" })
+                  : t(paymentLabels[payment])}{" "}
+                · {t(dateLabel)} ({formatAD(occurredOn)})
                 {!onCredit && party.trim() && ` · ${party.trim()}`}
               </p>
               {onCredit && creditCustomer && (

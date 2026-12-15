@@ -44,6 +44,10 @@ _KNOWN = {
     "void_the_sale": (
         status.HTTP_409_CONFLICT, "This credit came from a sale; void the sale instead",
     ),
+    "invalid_payment": (status.HTTP_422_UNPROCESSABLE_CONTENT, "That payment isn't valid"),
+    "paid_exceeds_total": (status.HTTP_422_UNPROCESSABLE_CONTENT, "The amount paid is more than the purchase total"),
+    "nothing_due": (status.HTTP_409_CONFLICT, "Nothing is left to pay on this purchase"),
+    "exceeds_due": (status.HTTP_422_UNPROCESSABLE_CONTENT, "This payment is more than what is left to pay"),
     "action_already_decided": (status.HTTP_409_CONFLICT, "This request was already confirmed or cancelled"),
     "idempotency_conflict": (
         status.HTTP_422_UNPROCESSABLE_CONTENT,

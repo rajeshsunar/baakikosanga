@@ -81,6 +81,9 @@ class TransactionCreate(_Input):
     bill: BillCustomerIn | None = None
     # Credit sales only (payment_method = credit): who owes the money.
     customer_id: uuid.UUID | None = None
+    # Purchase only: how much was paid now. Omitted = paid in full; less than
+    # the total leaves the rest to pay later (see PurchasePaymentIn).
+    amount_paid: Money | None = None
 
     @field_validator("occurred_at")
     @classmethod
@@ -103,6 +106,8 @@ class TransactionCreate(_Input):
                 raise ValueError("A credit sale needs a customer_id")
         elif self.customer_id is not None:
             raise ValueError("customer_id is only for a credit sale")
+        if self.amount_paid is not None and self.type != "purchase":
+            raise ValueError("amount_paid is only for a purchase")
         if self.type in ("sale", "purchase"):
             if not self.items:
                 raise ValueError(f"A {self.type} needs at least one item")
@@ -173,6 +178,38 @@ class TransactionOut(BaseModel):
 
 class TransactionDetailOut(TransactionOut):
     items: list[TransactionItemOut]
+    # Purchases paid in part: what was left unpaid, paid since, and still owed.
+    # All null when the purchase was paid in full (and for other types).
+    purchase_unpaid: DecimalStr | None = None
+    purchase_paid_later: DecimalStr | None = None
+    purchase_still_owed: DecimalStr | None = None
+
+
+class PurchasePaymentIn(_Input):
+    """A later payment on a purchase that wasn't fully paid."""
+
+    amount: PositiveMoney
+    payment_method: Literal["cash", "qr_wallet", "bank", "other"] = "cash"
+    note: Note | None = None
+
+
+class PayableOut(BaseModel):
+    """A purchase with money still to pay."""
+
+    transaction_id: uuid.UUID
+    occurred_at: datetime
+    occurred_bs: str
+    party_name: str | None
+    description: str | None
+    total_amount: DecimalStr
+    unpaid_at_purchase: DecimalStr
+    paid_later: DecimalStr
+    still_owed: DecimalStr
+
+
+class PayablesOut(BaseModel):
+    total_owed: DecimalStr
+    items: list[PayableOut]
 
 
 class TransactionPage(BaseModel):
@@ -234,12 +271,18 @@ class TodayProfitCash(BaseModel):
         operating_profit = gross_profit + income − expenses
     Cash (what actually came in and went out today):
         cash_in  = cash_sales (sales not on credit) + income + credit_received
-        cash_out = purchases + expenses
+        cash_out = purchases − purchases_unpaid + purchase_payments + expenses
         net_cash = cash_in − cash_out
     Owner only: every field is null for staff (D12).
     """
 
     purchases: DecimalStr | None = None
+    # Part of today's purchases left to pay later (not cash out today).
+    purchases_unpaid: DecimalStr | None = None
+    # Paid today on earlier unpaid purchases (cash out today).
+    purchase_payments: DecimalStr | None = None
+    # Everything still owed on purchases, all time.
+    payables: DecimalStr | None = None
     cost_of_goods_sold: DecimalStr | None = None
     gross_profit: DecimalStr | None = None
     operating_profit: DecimalStr | None = None

@@ -244,3 +244,65 @@ def test_dashboard_profit_and_cash(client: TestClient, shop: dict[str, Any]) -> 
     staff = client.get(f"{shop['url']}/dashboard", headers=shop["staff"].headers).json()["money"]
     assert all(value is None for value in staff["today_profit_cash"].values())
     assert staff["today"]["purchases"] is None and staff["today"]["cost_of_goods_sold"] is None
+
+
+def test_purchase_paid_in_part_and_paid_later(client: TestClient, shop: dict[str, Any]) -> None:
+    """A purchase can be paid in part; the rest is owed until paid, and cash only counts what was paid."""
+    owner = shop["owner"].headers
+
+    def key() -> dict[str, str]:
+        return owner | {"Idempotency-Key": str(uuid.uuid4())}
+
+    def board() -> dict[str, Any]:
+        return client.get(f"{shop['url']}/dashboard", headers=owner).json()["money"]["today_profit_cash"]
+
+    before = board()
+    stock_before = Decimal(client.get(f"{shop['url']}/products/{shop['sugar']}", headers=owner).json()["quantity_on_hand"])
+    body = {"type": "purchase", "payment_method": "cash", "party_name": "Sharma Traders", "amount_paid": "400",
+            "items": [{"product_id": shop["sugar"], "quantity": "10", "unit_price": "100"}]}
+    headers = key()
+    created = client.post(f"{shop['url']}/transactions", json=body, headers=headers)
+    assert created.status_code == 201, created.text
+    purchase = created.json()
+    assert purchase["purchase_unpaid"] == "600.00" and purchase["purchase_still_owed"] == "600.00"
+    # Retrying the same request doesn't record it twice.
+    again = client.post(f"{shop['url']}/transactions", json=body, headers=headers)
+    assert again.status_code == 201 and again.json()["id"] == purchase["id"]
+    stock_after = Decimal(client.get(f"{shop['url']}/products/{shop['sugar']}", headers=owner).json()["quantity_on_hand"])
+    assert stock_after - stock_before == 10
+
+    mid = board()
+    assert Decimal(mid["purchases"]) - Decimal(before["purchases"]) == 1000
+    assert Decimal(mid["purchases_unpaid"]) - Decimal(before["purchases_unpaid"]) == 600
+    assert Decimal(mid["cash_out"]) - Decimal(before["cash_out"]) == 400
+    assert Decimal(mid["payables"]) - Decimal(before["payables"]) == 600
+
+    payables = client.get(f"{shop['url']}/payables", headers=owner).json()
+    row = next(p for p in payables["items"] if p["transaction_id"] == purchase["id"])
+    assert row["still_owed"] == "600.00" and row["party_name"] == "Sharma Traders"
+
+    pay_url = f"{shop['url']}/transactions/{purchase['id']}/payments"
+    too_much = client.post(pay_url, json={"amount": "700"}, headers=key())
+    assert too_much.status_code == 422 and too_much.json()["detail"]["code"] == "exceeds_due"
+    staff = client.post(pay_url, json={"amount": "100"}, headers=shop["staff"].headers | {"Idempotency-Key": str(uuid.uuid4())})
+    assert staff.status_code in (403, 404)
+    paid = client.post(pay_url, json={"amount": "250", "payment_method": "bank"}, headers=key())
+    assert paid.status_code == 200, paid.text
+    assert paid.json()["purchase_paid_later"] == "250.00" and paid.json()["purchase_still_owed"] == "350.00"
+
+    after = board()
+    assert Decimal(after["purchase_payments"]) - Decimal(before["purchase_payments"]) == 250
+    assert Decimal(after["cash_out"]) - Decimal(before["cash_out"]) == 650  # 400 now + 250 later
+    assert Decimal(after["payables"]) - Decimal(before["payables"]) == 350
+
+    rest = client.post(pay_url, json={"amount": "350"}, headers=key())
+    assert rest.status_code == 200 and rest.json()["purchase_still_owed"] == "0.00"
+    assert all(p["transaction_id"] != purchase["id"] for p in client.get(f"{shop['url']}/payables", headers=owner).json()["items"])
+    done = client.post(pay_url, json={"amount": "1"}, headers=key())
+    assert done.status_code == 409 and done.json()["detail"]["code"] == "nothing_due"
+
+    over = dict(body, amount_paid="5000")
+    bad = client.post(f"{shop['url']}/transactions", json=over, headers=key())
+    assert bad.status_code == 422 and bad.json()["detail"]["code"] == "paid_exceeds_total"
+    assert client.post(f"{shop['url']}/transactions", json={"type": "expense", "amount": "5", "amount_paid": "5"},
+                       headers=key()).status_code == 422

@@ -135,7 +135,7 @@ export const labels = {
   dashCashIn: { ne: "आएको पैसा", en: "Cash in" },
   dashCashInNote: { ne: "उधारो बाहेकको बिक्री, असुली, आम्दानी", en: "Sales not on credit, payments, income" },
   dashCashOut: { ne: "गएको पैसा", en: "Cash out" },
-  dashCashOutNote: { ne: "खरिद + खर्च", en: "Purchases + expenses" },
+  dashCashOutNote: { ne: "तिरेको खरिद + खर्च", en: "Purchases paid + expenses" },
   dashNetProfit: { ne: "नाफा", en: "Profit" },
   dashNetCash: { ne: "बाँकी नगद", en: "Net cash" },
   dashCustomersOwe: { ne: "ग्राहकले तिर्न बाँकी", en: "Customers owe you" },

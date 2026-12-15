@@ -187,6 +187,8 @@ export interface TransactionInput {
   bill?: BillCustomer;
   /** Credit sales only: who owes the money. */
   customer_id?: string;
+  /** Purchase only: paid now. Omit = paid in full; less leaves the rest to pay later. */
+  amount_paid?: string;
 }
 
 export interface TransactionItem {
@@ -233,6 +235,27 @@ export interface Transaction {
 
 export interface TransactionDetail extends Transaction {
   items: TransactionItem[];
+  /** Purchases paid in part; null when paid in full. */
+  purchase_unpaid?: string | null;
+  purchase_paid_later?: string | null;
+  purchase_still_owed?: string | null;
+}
+
+export interface Payable {
+  transaction_id: string;
+  occurred_at: string;
+  occurred_bs: string;
+  party_name: string | null;
+  description: string | null;
+  total_amount: string;
+  unpaid_at_purchase: string;
+  paid_later: string;
+  still_owed: string;
+}
+
+export interface Payables {
+  total_owed: string;
+  items: Payable[];
 }
 
 export interface TransactionPage {
@@ -277,6 +300,12 @@ export interface Summary {
  */
 export interface TodayProfitCash {
   purchases: string | null;
+  /** Part of today's purchases left to pay later. */
+  purchases_unpaid?: string | null;
+  /** Paid today on earlier unpaid purchases. */
+  purchase_payments?: string | null;
+  /** All still owed on purchases. */
+  payables?: string | null;
   cost_of_goods_sold: string | null;
   gross_profit: string | null;
   operating_profit: string | null;

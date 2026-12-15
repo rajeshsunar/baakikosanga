@@ -28,6 +28,9 @@ from app.core.errors import http_error_from_db
 from app.core.security import AuthenticatedUser
 from app.models import Bill, CreditEntry, Customer, Transaction, TransactionItem, User
 from app.schemas.bookkeeping import (
+    PayableOut,
+    PayablesOut,
+    PurchasePaymentIn,
     DaySummary,
     MoneyDashboard,
     Summary,
@@ -157,6 +160,13 @@ async def create_transaction(
                     "transaction_id": transaction_id,
                     "via": via,
                 },
+            )
+        if data.type == "purchase" and data.amount_paid is not None:
+            # Same database transaction: the purchase and what's left to pay are
+            # saved together. A retried request finds the same entry.
+            await db.scalar(
+                text("select public.record_purchase_due(:business_id, :transaction_id, :paid, :via)"),
+                {"business_id": business_id, "transaction_id": transaction_id, "paid": data.amount_paid, "via": via},
             )
         if data.bill is not None:
             # Same database transaction: the sale and its bill are saved together
@@ -293,7 +303,27 @@ async def _load_detail(
     if row is None or (row.Transaction.type == "purchase" and role != "owner"):
         raise _NOT_FOUND
     items = (await _load_items(db, business_id, [transaction_id]))[transaction_id]
+    dues: dict[str, Any] = {}
+    if row.Transaction.type == "purchase":
+        due = (
+            await db.execute(
+                text(
+                    "select coalesce(sum(amount) filter (where kind = 'due'), 0) as unpaid,"
+                    " coalesce(sum(amount) filter (where kind = 'paid'), 0) as paid, count(*) as n"
+                    " from public.purchase_dues where business_id = :b and transaction_id = :t"
+                ),
+                {"b": business_id, "t": transaction_id},
+            )
+        ).one()
+        if due.n:
+            still = Decimal(due.unpaid) - Decimal(due.paid) if row.Transaction.status == "posted" else ZERO
+            dues = {
+                "purchase_unpaid": Decimal(due.unpaid),
+                "purchase_paid_later": Decimal(due.paid),
+                "purchase_still_owed": still,
+            }
     return TransactionDetailOut(
+        **dues,
         **_transaction_out(row, items),
         items=[
             TransactionItemOut(
@@ -546,7 +576,30 @@ async def money_dashboard(db: AsyncSession, business_id: uuid.UUID, role: Role) 
                 )
             )
         ).scalar_one()
-        profit_cash = today_profit_cash(today_summary, Decimal(credit_sales), Decimal(credit_received))
+        dues = (
+            await db.execute(
+                text(
+                    "select"
+                    " coalesce(sum(d.amount) filter (where d.kind = 'due'"
+                    "   and t.occurred_at >= :start and t.occurred_at < :end), 0) as unpaid_today,"
+                    " coalesce(sum(d.amount) filter (where d.kind = 'paid'"
+                    "   and d.occurred_at >= :start and d.occurred_at < :end), 0) as paid_today,"
+                    " coalesce(sum(case when d.kind = 'due' then d.amount else -d.amount end), 0) as owed"
+                    " from public.purchase_dues d"
+                    " join public.transactions t on t.id = d.transaction_id and t.business_id = d.business_id"
+                    " where d.business_id = :b and t.status = 'posted'"
+                ),
+                {"b": business_id, "start": start, "end": end},
+            )
+        ).one()
+        profit_cash = today_profit_cash(
+            today_summary,
+            Decimal(credit_sales),
+            Decimal(credit_received),
+            purchases_unpaid=Decimal(dues.unpaid_today),
+            purchase_payments=Decimal(dues.paid_today),
+            payables=Decimal(dues.owed),
+        )
     return MoneyDashboard(
         today=today_summary,
         recent=[TransactionOut(**_transaction_out(row, items[row.Transaction.id])) for row in rows],
@@ -554,7 +607,14 @@ async def money_dashboard(db: AsyncSession, business_id: uuid.UUID, role: Role) 
     )
 
 
-def today_profit_cash(today: Summary, credit_sales: Decimal, credit_received: Decimal) -> TodayProfitCash:
+def today_profit_cash(
+    today: Summary,
+    credit_sales: Decimal,
+    credit_received: Decimal,
+    purchases_unpaid: Decimal = ZERO,
+    purchase_payments: Decimal = ZERO,
+    payables: Decimal = ZERO,
+) -> TodayProfitCash:
     """Profit and cash for the owner's dashboard; formulas on TodayProfitCash."""
     if today.purchases is None or today.cost_of_goods_sold is None:
         return TodayProfitCash()  # staff: no cost, profit or purchases (D12)
@@ -563,9 +623,14 @@ def today_profit_cash(today: Summary, credit_sales: Decimal, credit_received: De
     gross_profit = today.sales - today.cost_of_goods_sold
     cash_sales = today.sales - credit_sales
     cash_in = cash_sales + today.income + credit_received
-    cash_out = today.purchases + today.expenses
+    purchases_unpaid = purchases_unpaid.quantize(ZERO)
+    purchase_payments = purchase_payments.quantize(ZERO)
+    cash_out = today.purchases - purchases_unpaid + purchase_payments + today.expenses
     return TodayProfitCash(
         purchases=today.purchases,
+        purchases_unpaid=purchases_unpaid,
+        purchase_payments=purchase_payments,
+        payables=payables.quantize(ZERO),
         cost_of_goods_sold=today.cost_of_goods_sold,
         gross_profit=gross_profit,
         operating_profit=gross_profit + today.income - today.expenses,
@@ -577,3 +642,93 @@ def today_profit_cash(today: Summary, credit_sales: Decimal, credit_received: De
         cash_out=cash_out,
         net_cash=cash_in - cash_out,
     )
+
+
+# ── purchases paid later ────────────────────────────────────────────
+
+
+def payment_hash(transaction_id: uuid.UUID, data: PurchasePaymentIn) -> str:
+    body = json.dumps({"t": str(transaction_id), **data.model_dump()}, default=_canonical, sort_keys=True)
+    return hashlib.sha256(body.encode()).hexdigest()
+
+
+async def pay_purchase(
+    db: AsyncSession,
+    user: AuthenticatedUser,
+    business_id: uuid.UUID,
+    transaction_id: uuid.UUID,
+    data: PurchasePaymentIn,
+    idempotency_key: uuid.UUID,
+    via: CreatedVia = "manual",
+) -> TransactionDetailOut:
+    role = await get_role(db, user, business_id)
+    require_owner(role)
+    try:
+        await db.scalar(
+            text(
+                "select public.record_purchase_payment(:b, :t, :amount, :method, :note, :via, :key, :hash)"
+            ),
+            {
+                "b": business_id,
+                "t": transaction_id,
+                "amount": data.amount,
+                "method": data.payment_method,
+                "note": data.note,
+                "via": via,
+                "key": idempotency_key,
+                "hash": payment_hash(transaction_id, data),
+            },
+        )
+    except DBAPIError as exc:
+        _raise_mapped(exc)
+    return await _load_detail(db, business_id, transaction_id, role)
+
+
+async def list_payables(db: AsyncSession, user: AuthenticatedUser, business_id: uuid.UUID) -> PayablesOut:
+    """Posted purchases with money still to pay, oldest first. Owner only."""
+    role = await get_role(db, user, business_id)
+    require_owner(role)
+    rows = (
+        await db.execute(
+            text(
+                "select d.transaction_id,"
+                " coalesce(sum(d.amount) filter (where d.kind = 'due'), 0) as unpaid,"
+                " coalesce(sum(d.amount) filter (where d.kind = 'paid'), 0) as paid"
+                " from public.purchase_dues d"
+                " join public.transactions t on t.id = d.transaction_id and t.business_id = d.business_id"
+                " where d.business_id = :b and t.status = 'posted'"
+                " group by d.transaction_id"
+                " having coalesce(sum(case when d.kind = 'due' then d.amount else -d.amount end), 0) > 0"
+            ),
+            {"b": business_id},
+        )
+    ).all()
+    owed = {row.transaction_id: (Decimal(row.unpaid), Decimal(row.paid)) for row in rows}
+    if not owed:
+        return PayablesOut(total_owed=ZERO, items=[])
+    tx_rows = (
+        await db.execute(
+            _transaction_query(business_id)
+            .where(Transaction.id.in_(list(owed)))
+            .order_by(Transaction.occurred_at, Transaction.id)
+        )
+    ).all()
+    items = await _load_items(db, business_id, [row.Transaction.id for row in tx_rows])
+    out: list[PayableOut] = []
+    for row in tx_rows:
+        base = _transaction_out(row, items[row.Transaction.id])
+        unpaid, paid = owed[row.Transaction.id]
+        out.append(
+            PayableOut(
+                transaction_id=row.Transaction.id,
+                occurred_at=base["occurred_at"],
+                occurred_bs=base["occurred_bs"],
+                party_name=base["party_name"],
+                description=base["description"],
+                total_amount=base["total_amount"],
+                unpaid_at_purchase=unpaid,
+                paid_later=paid,
+                still_owed=unpaid - paid,
+            )
+        )
+    return PayablesOut(total_owed=sum((p.still_owed for p in out), ZERO), items=out)

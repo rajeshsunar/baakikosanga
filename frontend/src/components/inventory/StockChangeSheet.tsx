@@ -2,6 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { ArrowRight, TriangleAlert } from "lucide-react";
+import { PAID_IN_FULL, PaidNowField, paidNowAmount, paidNowErrorText, type PaidNowValue } from "@/components/bookkeeping/PaidNow";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
@@ -73,6 +74,7 @@ function StockChangeForm({
   const [unitCost, setUnitCost] = useState(action === "in" ? (product.purchase_price ?? "").replace(/\.00$/, "") : "");
   const [payment, setPayment] = useState<PaidBy>("cash");
   const [supplier, setSupplier] = useState("");
+  const [paidNow, setPaidNow] = useState<PaidNowValue>(PAID_IN_FULL);
   const [note, setNote] = useState("");
   const idempotencyKey = useRef(createIdempotencyKeeper());
   const [error, setError] = useState<string | null>(null);
@@ -96,12 +98,18 @@ function StockChangeForm({
       setError(t({ ne: "प्रति एकाइ खरिद मूल्य लेख्नुहोस्", en: "Enter the cost per unit" }));
       return;
     }
+    const paid = paidNowAmount(paidNow, lineTotalPaisa(quantityThousandths, toPaisa(parsedCost)));
+    if (paid.error) {
+      setError(t(paidNowErrorText(paid.error)));
+      return;
+    }
     const body: TransactionInput = {
       type: "purchase",
       items: [{ product_id: product.id, quantity: toDecimalString(quantityThousandths), unit_price: parsedCost }],
-      payment_method: payment,
+      payment_method: paidNow.mode === "later" ? "other" : payment,
       party_name: supplier.trim() || null,
       note: note.trim() || null,
+      ...(paid.amount !== undefined ? { amount_paid: paid.amount } : {}),
     };
     setSaving(true);
     setError(null);
@@ -119,7 +127,11 @@ function StockChangeForm({
         `+${formatQuantity(toDecimalString(quantityThousandths))} ${t(unit)} → ${now}. ${t({
           ne: `${formatNPR(tx.total_amount)} को खरिद हिसाबमा पनि लेखियो।`,
           en: `Purchase of ${formatNPR(tx.total_amount)} recorded in Hisab too.`,
-        })}`,
+        })}${
+          tx.purchase_still_owed && tx.purchase_still_owed !== "0.00"
+            ? ` ${t({ ne: `तिर्न बाँकी: ${formatNPR(tx.purchase_still_owed)}`, en: `Still to pay: ${formatNPR(tx.purchase_still_owed)}` })}`
+            : ""
+        }`,
       );
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
@@ -202,14 +214,17 @@ function StockChangeForm({
           <TextField label={labels.unitCost} value={unitCost} onChange={(e) => setUnitCost(e.target.value)}
             inputMode="decimal" placeholder="रु" autoComplete="off"
             error={costInvalid ? t({ ne: "मान्य रकम लेख्नुहोस्", en: "Enter a valid cost" }) : undefined} />
-          <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1.5 text-body font-medium">{t(labels.paymentMethod)}</legend>
-            <div className="flex flex-wrap gap-2">
-              {paidByOptions.map((method) => (
-                <Chip key={method} active={payment === method} onClick={() => setPayment(method)} label={paymentLabels[method]} />
-              ))}
-            </div>
-          </fieldset>
+          <PaidNowField value={paidNow} onChange={setPaidNow} totalPaisa={purchaseTotal} />
+          {paidNow.mode !== "later" && (
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-1.5 text-body font-medium">{t(labels.paymentMethod)}</legend>
+              <div className="flex flex-wrap gap-2">
+                {paidByOptions.map((method) => (
+                  <Chip key={method} active={payment === method} onClick={() => setPayment(method)} label={paymentLabels[method]} />
+                ))}
+              </div>
+            </fieldset>
+          )}
           <TextField label={labels.supplier} value={supplier} onChange={(e) => setSupplier(e.target.value)}
             maxLength={120} optional autoComplete="off" />
         </>

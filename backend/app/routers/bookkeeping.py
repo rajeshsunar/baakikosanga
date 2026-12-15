@@ -13,6 +13,8 @@ from fastapi import APIRouter, Header, Query, Response, status
 from app.core.security import CurrentUser
 from app.database.dependencies import UserDB
 from app.schemas.bookkeeping import (
+    PayablesOut,
+    PurchasePaymentIn,
     Summary,
     TransactionCreate,
     TransactionDetailOut,
@@ -112,6 +114,25 @@ async def void_transaction(
 ) -> TransactionDetailOut:
     """Owner only. Reverses any stock it moved; the record stays, marked voided."""
     return await bookkeeping.void_transaction(db, user, business_id, transaction_id, data.reason)
+
+
+@router.post("/transactions/{transaction_id}/payments", response_model=TransactionDetailOut)
+async def pay_purchase(
+    business_id: uuid.UUID,
+    transaction_id: uuid.UUID,
+    data: PurchasePaymentIn,
+    user: CurrentUser,
+    db: UserDB,
+    idempotency_key: Annotated[uuid.UUID, Header(alias="Idempotency-Key")],
+) -> TransactionDetailOut:
+    """Owner only. Pays some or all of what's left on a purchase that wasn't fully paid."""
+    return await bookkeeping.pay_purchase(db, user, business_id, transaction_id, data, idempotency_key)
+
+
+@router.get("/payables", response_model=PayablesOut)
+async def read_payables(business_id: uuid.UUID, user: CurrentUser, db: UserDB) -> PayablesOut:
+    """Owner only. Purchases with money still to pay."""
+    return await bookkeeping.list_payables(db, user, business_id)
 
 
 @router.get("/summary", response_model=Summary)

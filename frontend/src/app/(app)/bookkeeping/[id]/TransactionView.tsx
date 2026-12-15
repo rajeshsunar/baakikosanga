@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Ban, ChevronLeft, ChevronRight, ReceiptText, TriangleAlert } from "lucide-react";
 import { BillCustomerFields, cleanPhone, panValid, phoneValid, type CustomerValues } from "@/components/bills/BillCustomerFields";
 import { billErrorMessage } from "@/components/bills/billErrors";
+import { PayPurchaseSheet } from "@/components/bookkeeping/PayPurchaseSheet";
 import { describeTransaction } from "@/components/bookkeeping/TransactionRow";
 import { Alert } from "@/components/ui/Alert";
 import { LabelText } from "@/components/ui/LabelText";
@@ -31,6 +32,7 @@ export function TransactionView({ id, justSaved }: { id: string; justSaved: bool
   const [error, setError] = useState<string | null>(null);
   const [voiding, setVoiding] = useState(false);
   const [billing, setBilling] = useState(false);
+  const [paying, setPaying] = useState(false);
   // Products this sale just took to (or below) their low-stock level.
   const [lowStock, setLowStock] = useState<Product[]>([]);
 
@@ -189,6 +191,40 @@ export function TransactionView({ id, justSaved }: { id: string; justSaved: bool
               </p>
             </div>
           )}
+        </section>
+      )}
+
+      {tx.type === "purchase" && tx.purchase_unpaid && (
+        <section className="flex flex-col gap-2 rounded-card bg-surface p-4" aria-label={t({ ne: "तिर्न बाँकी", en: "Still to pay" })}>
+          <p className="flex justify-between text-body text-ink-muted">
+            {t({ ne: "खरिद गर्दा तिर्न बाँकी", en: "Left to pay at purchase" })}
+            <span className="tabular">{formatNPR(tx.purchase_unpaid)}</span>
+          </p>
+          {tx.purchase_paid_later && tx.purchase_paid_later !== "0.00" && (
+            <p className="flex justify-between text-body text-ink-muted">
+              {t({ ne: "पछि तिरेको", en: "Paid since" })}
+              <span className="tabular">− {formatNPR(tx.purchase_paid_later)}</span>
+            </p>
+          )}
+          <p className="flex justify-between border-t border-sage-300/40 pt-2 text-heading font-medium">
+            {t({ ne: "अझै तिर्न बाँकी", en: "Still to pay" })}
+            <span className={`tabular ${tx.purchase_still_owed !== "0.00" ? "text-error-600" : "text-sage-700"}`}>
+              {formatNPR(tx.purchase_still_owed ?? "0.00")}
+            </span>
+          </p>
+          {isOwner && !voided && tx.purchase_still_owed && tx.purchase_still_owed !== "0.00" && (
+            <Button onClick={() => setPaying(true)}>{t({ ne: "तिरें", en: "I paid" })}</Button>
+          )}
+          <PayPurchaseSheet
+            transactionId={tx.id}
+            stillOwed={tx.purchase_still_owed ?? "0.00"}
+            open={paying}
+            onClose={() => setPaying(false)}
+            onPaid={(updated) => {
+              setTx(updated);
+              setPaying(false);
+            }}
+          />
         </section>
       )}
 
